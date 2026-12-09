@@ -1,0 +1,40 @@
+name: Backup notturno cifrato
+
+# Ogni notte alle 03:15 (ora italiana circa) + avvio manuale da Actions.
+on:
+  schedule:
+    - cron: '15 2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Crea il backup cifrato
+        id: backup
+        env:
+          SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          BACKUP_PASSWORD: ${{ secrets.BACKUP_PASSWORD }}
+        run: node --experimental-strip-types --no-warnings scripts/backup-notturno.mjs ./out
+      # Il repository è pubblico: si carica solo il file CIFRATO, conservato 30 giorni.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: backup-cifrato-${{ github.run_number }}
+          path: out/*.enc
+          if-no-files-found: ignore
+          retention-days: 30

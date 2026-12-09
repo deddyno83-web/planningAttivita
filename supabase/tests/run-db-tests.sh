@@ -49,4 +49,18 @@ CHECK="select string_agg(t || '=' || n, ',' order by t) from (
 A="$(q postgres "$CHECK")"; B="$(q restored "$CHECK")"
 if [ "$A" != "$B" ]; then echo "Ripristino NON coerente:"; echo "$A"; echo "$B"; exit 1; fi
 echo "Backup/ripristino: dati identici"
+
+# ---- Backup scaricato dall'app (admin_backup + ripristino.sql) ----
+"$PGBIN/createdb" -h "$TMP" -p "$PORT" -U postgres fromapp
+PSQL3=(psql -h "$TMP" -p "$PORT" -U postgres -d fromapp -v ON_ERROR_STOP=1 -q -X)
+"${PSQL3[@]}" -f "$HERE/mock_supabase_db.sql"
+for f in "$ROOT"/migrations/*.sql; do "${PSQL3[@]}" -f "$f"; done
+q postgres "select set_config('request.jwt.claims', '{\"role\":\"service_role\"}', false); select public.admin_backup();" | tail -1 > "$TMP/backup.json"
+node --experimental-strip-types --no-warnings "$HERE/gen-restore.mjs" < "$TMP/backup.json" > "$TMP/ripristino.sql"
+"${PSQL3[@]}" -f "$TMP/ripristino.sql"
+C="$(q fromapp "$CHECK")"
+if [ "$A" != "$C" ]; then echo "Ripristino dal backup dell'app NON coerente:"; echo "$A"; echo "$C"; exit 1; fi
+# i contatori ripartono dopo l'ultimo id
+q fromapp "insert into public.activity_log (entity_type, entity_id, action) values ('t', gen_random_uuid(), 'x')" >/dev/null
+echo "Backup dall'app/ripristino: dati identici"
 echo "Test database: OK"

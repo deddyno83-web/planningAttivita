@@ -425,3 +425,37 @@ end $$;
 reset role;
 
 \echo 'Tutti i test database superati.'
+
+-- ---------------------------------------------------------------------
+-- Backup dall'app: solo admin o service_role
+-- ---------------------------------------------------------------------
+do $$
+declare v jsonb; ok boolean;
+begin
+  perform set_config('request.jwt.claims', json_build_object('sub', (select id from auth.users where email = 'creact@example.com'), 'role', 'authenticated')::text, false);
+  begin
+    set local role authenticated;
+    perform public.admin_backup();
+    ok := false;
+  exception when insufficient_privilege then ok := true;
+  end;
+  reset role;
+  if not ok then raise exception 'FAIL: Creact può scaricare il backup'; end if;
+
+  perform set_config('request.jwt.claims', json_build_object('sub', (select id from auth.users where email = 'admin@example.com'), 'role', 'authenticated')::text, false);
+  v := public.admin_backup();
+  if not exists (select 1 from jsonb_array_elements(v -> 'tables') t where t ->> 'name' = 'quote_private') then
+    raise exception 'FAIL: il backup non contiene gli importi riservati';
+  end if;
+  -- ordine di dipendenza: clients prima di quotes, quotes prima di contracts
+  if (select min(i) from jsonb_array_elements(v -> 'tables') with ordinality e(t, i) where t ->> 'name' = 'clients')
+     > (select min(i) from jsonb_array_elements(v -> 'tables') with ordinality e(t, i) where t ->> 'name' = 'quotes') then
+    raise exception 'FAIL: ordine delle tabelle nel backup';
+  end if;
+
+  perform set_config('request.jwt.claims', json_build_object('role', 'service_role')::text, false);
+  v := public.admin_backup();
+  if jsonb_array_length(v -> 'tables') < 10 then raise exception 'FAIL: backup service_role incompleto'; end if;
+  perform set_config('request.jwt.claims', '', false);
+  raise notice 'OK backup: solo admin e service_role';
+end $$;

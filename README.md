@@ -211,9 +211,27 @@ Non c'è gratuità illimitata: superando i limiti (o per avere backup automatici
 
 ## 11. Backup e ripristino
 
+### Dall'app (consigliato)
+
+Pagina **Opzioni e backup** (solo admin, controllo anche nel database: `admin_backup()` rifiuta chiunque altro):
+
+- **Scarica backup ora**: un .zip con `dati.json` (tutte le tabelle, anche importi riservati e utenti), `ripristino.sql`,
+  `allegati/` e `LEGGIMI.txt`;
+- **backup automatico**: alla prima apertura del giorno l'app scarica il backup nei Download (di default sui computer, non sui telefoni);
+- **copia notturna cifrata** (`.github/workflows/backup.yml`, ogni notte): crea lo stesso .zip, lo cifra (AES-256-GCM, chiave da
+  password con PBKDF2) e lo conserva 30 giorni tra gli artifact di GitHub Actions. Il repository è pubblico, quindi si carica
+  **solo il file cifrato**. Servono due segreti del repository (Settings › Secrets and variables › Actions › Secrets):
+  `SUPABASE_SERVICE_ROLE_KEY` e `BACKUP_PASSWORD` (almeno 12 caratteri, da conservare: senza password il backup non si apre).
+  Si decifra dalla stessa pagina, nel browser (**Apri un backup cifrato**).
+
+Ripristino: progetto Supabase nuovo → migrazioni → incolla `ripristino.sql` nell'SQL Editor → `node scripts/ripristina-allegati.mjs ./allegati`.
+La procedura è verificata da `npm run test:db` (backup dall'app, ripristino su database nuovo, confronto dei dati).
+
+### Da riga di comando
+
 Sul piano Free i backup sono **a carico tuo**. Consigliato: settimanale e prima di modifiche importanti. Conserva i backup fuori dal repository (la cartella `backup/` è già ignorata da git) e in un luogo protetto: contengono dati riservati.
 
-### Database
+#### Database
 
 Copia la stringa di connessione da Supabase (**Connect → Session pooler**) e usa `pg_dump` di versione uguale o superiore a quella del server:
 
@@ -238,7 +256,7 @@ La tabella `app_users` è inclusa nel backup, quindi gli account autorizzati ven
 
 Nota: gli identificativi degli utenti (`auth.users`) appartengono al progetto. Su un progetto nuovo i due utenti ottengono nuovi id al primo accesso: i dati restano intatti, ma autori di note e modifiche precedenti appariranno come “Utente”. Per conservarli esegui anche un dump della tabella `auth.users` (`pg_dump "$DB_URL" -t auth.users --data-only`) e ripristinalo prima del primo accesso.
 
-### Allegati
+#### Allegati
 
 Gli script usano la chiave **service_role** solo dal tuo computer, tramite variabili d'ambiente temporanee (mai salvarla in file):
 

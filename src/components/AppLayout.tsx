@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { toast } from 'sonner'
 import { NavLink, Outlet, useLocation } from 'react-router'
-import { BarChart3, Building2, Scale, CalendarClock, FileSignature, FileText, LayoutDashboard, LogOut, Menu, X } from 'lucide-react'
+import { BarChart3, Building2, Scale, Settings, CalendarClock, FileSignature, FileText, LayoutDashboard, LogOut, Menu, X } from 'lucide-react'
 import { useSession } from '@/auth/AuthProvider'
 import { useData } from '@/hooks/DataProvider'
 import { Button } from './ui/button'
@@ -14,7 +15,33 @@ const NAV = [
   { to: '/mensili', label: 'Costi mensili', icon: CalendarClock },
   { to: '/report', label: 'Il mio report', icon: BarChart3, adminOnly: true },
   { to: '/conti', label: 'Conti con Creact', icon: Scale, adminOnly: true },
+  { to: '/opzioni', label: 'Opzioni e backup', icon: Settings, adminOnly: true },
 ]
+
+/** Backup automatico: alla prima apertura del giorno, sui dispositivi dove è attivo. */
+let autoBackupStarted = false
+function useDailyBackup() {
+  const { isAdmin } = useSession()
+  useEffect(() => {
+    if (!isAdmin) return
+    const t = window.setTimeout(async () => {
+      if (autoBackupStarted) return
+      autoBackupStarted = true
+      const { autoBackupDueToday, downloadBackup, markAutoBackupDone } = await import('@/lib/backupApp')
+      if (!autoBackupDueToday()) return
+      try {
+        const r = await downloadBackup()
+        markAutoBackupDone()
+        toast.success(`Backup del giorno scaricato${r.failed ? ` (${r.failed} allegati non scaricati)` : ''}`, {
+          description: 'Lo trovi nella cartella Download. Puoi disattivarlo in Opzioni e backup.',
+        })
+      } catch {
+        toast.error('Backup automatico non riuscito: riprova da Opzioni e backup.')
+      }
+    }, 4000)
+    return () => window.clearTimeout(t)
+  }, [isAdmin])
+}
 
 function NavItems({ onNavigate }: { onNavigate?: () => void }) {
   const { isAdmin } = useSession()
@@ -61,6 +88,7 @@ export function AppLayout() {
   const [open, setOpen] = useState(false)
   const location = useLocation()
   const { loading, data } = useData()
+  useDailyBackup()
 
   return (
     <div className="min-h-dvh md:grid md:grid-cols-[15rem_1fr]">
