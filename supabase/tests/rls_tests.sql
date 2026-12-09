@@ -183,20 +183,40 @@ begin
   exception when sqlstate 'P0001' then null; end;
 
   -- importi del contratto: concordato Creact = preventivato, finale vuoto
+  -- con una parte mensile il contratto resta attivo
   perform 1 from public.contracts where id = v_contract and agreed_creact = 1200 and final_creact is null
-    and status = 'da_avviare';
+    and status = 'attivo';
   if not found then perform tests.fail('importi Creact del contratto errati'); end if;
 
-  -- voce mensile proposta creata come pianificata
-  perform 1 from public.monthly_items where contract_id = v_contract and status = 'pianificato' and amount_creact = 50;
-  if not found then perform tests.fail('voce mensile pianificata mancante'); end if;
+  -- voce mensile proposta creata come attiva
+  perform 1 from public.monthly_items where contract_id = v_contract and status = 'attivo' and amount_creact = 50;
+  if not found then perform tests.fail('voce mensile attiva mancante'); end if;
 
   -- creact non vede gli importi personali copiati
   select count(*) into n from public.contract_private;
   if n <> 0 then perform tests.fail('creact vede contract_private dopo conversione'); end if;
 
+  -- creact non può segnare "saldato a me"
+  update public.contract_private set paid_mine = true, paid_mine_on = current_date where contract_id = v_contract;
+  get diagnostics n = row_count;
+  if n <> 0 then perform tests.fail('creact modifica saldato'); end if;
+
   -- contratto manuale senza preventivo: ammesso
   insert into public.contracts (client_id, title) values ((select v from tests.ids where k='client'), 'Manuale');
+  perform 1 from public.contracts where title = 'Manuale' and status = 'attivo';
+  if not found then perform tests.fail('contratto manuale non attivo di default'); end if;
+
+  -- preventivo una tantum (senza mensili): il contratto nasce chiuso, nessuna voce mensile
+  declare v_q uuid; v_c uuid;
+  begin
+    insert into public.quotes (client_id, title, status, amount_creact)
+      values ((select v from tests.ids where k='client'), 'Una tantum', 'accettato', 300) returning id into v_q;
+    v_c := public.convert_quote_to_contract(v_q);
+    perform 1 from public.contracts where id = v_c and status = 'chiuso' and agreed_creact = 300;
+    if not found then perform tests.fail('contratto una tantum non chiuso'); end if;
+    perform 1 from public.monthly_items where contract_id = v_c;
+    if found then perform tests.fail('voce mensile creata per una tantum'); end if;
+  end;
 end $$;
 
 -- Note: ognuno modifica solo le proprie
@@ -254,8 +274,19 @@ set role authenticated;
 do $$
 declare n int; v_contract uuid := (select v from tests.ids where k='contract');
 begin
-  perform 1 from public.contract_private where contract_id = v_contract and agreed_mine = 777.77 and final_mine is null;
+  perform 1 from public.contract_private where contract_id = v_contract and agreed_mine = 777.77 and final_mine is null
+    and paid_mine = false and paid_mine_on is null;
   if not found then perform tests.fail('importo concordato personale non copiato'); end if;
+
+  -- l'admin segna il saldo; una data senza "saldato" è rifiutata
+  update public.contract_private set paid_mine = true, paid_mine_on = date '2026-12-09' where contract_id = v_contract;
+  get diagnostics n = row_count;
+  if n <> 1 then perform tests.fail('admin non riesce a segnare saldato'); end if;
+  begin
+    update public.contract_private set paid_mine = false where contract_id = v_contract;
+    perform tests.fail('data saldo senza saldato accettata');
+  exception when check_violation then null; end;
+  update public.contract_private set paid_mine = false, paid_mine_on = null where contract_id = v_contract;
 
   perform 1 from public.monthly_private mp join public.monthly_items mi on mi.id = mp.item_id
    where mi.contract_id = v_contract and mp.monthly_mine = 33;

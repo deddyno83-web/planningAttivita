@@ -218,7 +218,7 @@ export function ClientDetailPage() {
                         <TD>
                           <MonthlyStatusBadge status={m.status} />
                         </TD>
-                        <TD>{m.status === 'cessato' ? '—' : formatDate(nextRenewal(m, today))}</TD>
+                        <TD>{m.status === 'terminato' ? '—' : formatDate(nextRenewal(m, today))}</TD>
                         <TD className="text-right">
                           <Money value={m.amount_creact} />
                         </TD>

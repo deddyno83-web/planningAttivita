@@ -141,7 +141,7 @@ export function MonthlyPage() {
             countLabel="voci attive oggi"
             creact={metrics.monthlyActive.creact}
             mine={metrics.monthlyActive.mine}
-            explain="Somma degli importi mensili delle voci in stato Attivo con data di inizio già raggiunta e senza fine o con fine non ancora passata. Le voci Pianificate e i canoni proposti nei preventivi non sono inclusi."
+            explain="Somma degli importi mensili delle voci in stato Attivo con data di inizio già raggiunta e senza fine o con fine non ancora passata. Le voci Terminate e i canoni proposti nei preventivi non sono inclusi."
           />
           <KpiCard
             title="Proiezione 12 mesi"
@@ -198,7 +198,7 @@ export function MonthlyPage() {
             <TBody>
               {rows.map((m) => {
                 const c = contractsById.get(m.contract_id)
-                const next = m.status === 'cessato' ? null : nextRenewal(m, today)
+                const next = m.status === 'terminato' ? null : nextRenewal(m, today)
                 return (
                   <TR key={m.id}>
                     <TD className="font-medium">{m.description}</TD>
@@ -252,7 +252,7 @@ export function MonthlyPage() {
         open={!!toDelete}
         onOpenChange={(o) => !o && setToDelete(null)}
         title="Eliminare la voce mensile?"
-        description="L'operazione è definitiva. Per interrompere un servizio mantenendo lo storico imposta invece lo stato “Cessato” e la data di fine."
+        description="L'operazione è definitiva. Per interrompere un servizio mantenendo lo storico imposta invece lo stato “Terminato” e la data di fine."
         confirmLabel="Elimina"
         destructive
         onConfirm={() => {

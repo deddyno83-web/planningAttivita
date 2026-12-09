@@ -138,7 +138,7 @@ export async function updatePrivate(
   table: PrivateTable,
   parentId: string,
   version: number | undefined,
-  values: Record<string, number | null>,
+  values: Record<string, number | string | boolean | null>,
 ): Promise<void> {
   let q = supabase.from(table).update(values).eq(PRIVATE_KEY[table], parentId)
   if (version !== undefined) q = q.eq('version', version)

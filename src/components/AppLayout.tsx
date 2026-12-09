@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router'
-import { Building2, CalendarClock, FileSignature, FileText, LayoutDashboard, LogOut, Menu, X } from 'lucide-react'
+import { BarChart3, Building2, CalendarClock, FileSignature, FileText, LayoutDashboard, LogOut, Menu, X } from 'lucide-react'
 import { useSession } from '@/auth/AuthProvider'
 import { useData } from '@/hooks/DataProvider'
 import { Button } from './ui/button'
@@ -12,12 +12,14 @@ const NAV = [
   { to: '/preventivi', label: 'Preventivi', icon: FileText },
   { to: '/contratti', label: 'Contratti/Sviluppi', icon: FileSignature },
   { to: '/mensili', label: 'Costi mensili', icon: CalendarClock },
+  { to: '/report', label: 'Il mio report', icon: BarChart3, adminOnly: true },
 ]
 
 function NavItems({ onNavigate }: { onNavigate?: () => void }) {
+  const { isAdmin } = useSession()
   return (
     <ul className="space-y-1">
-      {NAV.map(({ to, label, icon: Icon, end }) => (
+      {NAV.filter((n) => isAdmin || !('adminOnly' in n)).map(({ to, label, icon: Icon, end }) => (
         <li key={to}>
           <NavLink
             to={to}

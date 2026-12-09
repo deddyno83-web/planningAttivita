@@ -99,19 +99,18 @@ export function DashboardPage() {
         <KpiCard
           title="Contratti attivi · valore concordato"
           count={m.activeContracts.count}
-          countLabel="da avviare o in corso"
+          countLabel="attivi"
           creact={m.activeContracts.creact}
           mine={m.activeContracts.mine}
-          footer={m.suspendedContracts > 0 ? <p className="text-xs text-muted-foreground">{m.suspendedContracts} sospesi non inclusi</p> : undefined}
-          explain="Contratti in stato Da avviare o In corso. Valore = somma degli importi concordati definiti. Non è un incasso."
+          explain="Contratti in stato Attivo: lavoro in corso oppure con una parte mensile che continua. Valore = somma degli importi concordati definiti. Non è un incasso."
         />
         <KpiCard
-          title="Sviluppi completati · valore finale"
-          count={m.completedContracts.count}
-          countLabel="completati"
-          creact={m.completedContracts.creact}
-          mine={m.completedContracts.mine}
-          explain="Contratti in stato Completato. Valore = somma degli importi finali definiti; gli importi finali mancanti sono segnalati e NON sostituiti dai concordati."
+          title="Contratti chiusi · valore"
+          count={m.closedContracts.count}
+          countLabel="chiusi"
+          creact={m.closedContracts.creact}
+          mine={m.closedContracts.mine}
+          explain="Contratti in stato Chiuso (una tantum concluso). Valore = importo finale se indicato, altrimenti l'importo concordato."
         />
       </div>
 

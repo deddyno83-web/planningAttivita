@@ -11,6 +11,7 @@ import { ContractStatusBadge, EmptyState, ErrorState, LoadingState, Money, PageH
 import { FilterBar, PeriodFilter, SearchFilter, SelectFilter } from '@/components/filters'
 import { ContractFormDialog } from '@/components/forms'
 import { CONTRACT_STATUS } from '@/lib/labels'
+import { Badge } from '@/components/ui/badge'
 import { formatDate } from '@/lib/format'
 import { contractDate, inPeriod } from '@/lib/metrics'
 import { matches } from '@/lib/search'
@@ -125,6 +126,11 @@ export function ContractsPage() {
                   <TD className="hidden md:table-cell">{clientsById.get(c.client_id)?.name}</TD>
                   <TD>
                     <ContractStatusBadge status={c.status} />
+                    {isAdmin && cp(c.id)?.paid_mine && (
+                      <Badge tone="success" className="ml-1">
+                        Saldato
+                      </Badge>
+                    )}
                   </TD>
                   <TD className="hidden lg:table-cell tabular">{formatDate(c.accepted_on)}</TD>
                   <TD className="text-right">

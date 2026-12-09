@@ -11,7 +11,7 @@ function dataset() {
   ds.contracts = [contract('k1', { agreed_creact: 0, final_creact: null })]
   ds.monthly = [monthly('m1', { amount_creact: 99.5, renewal_day: 31 })]
   ds.quotePrivate.set('q1', { quote_id: 'q1', amount_mine: 424242, proposed_monthly_mine: null, version: 1, updated_at: '' })
-  ds.contractPrivate.set('k1', { contract_id: 'k1', agreed_mine: 434343, final_mine: null, version: 1, updated_at: '' })
+  ds.contractPrivate.set('k1', { contract_id: 'k1', agreed_mine: 434343, final_mine: null, paid_mine: true, paid_mine_on: '2026-12-01', version: 1, updated_at: '' })
   ds.monthlyPrivate.set('m1', { item_id: 'm1', monthly_mine: 444444, version: 1, updated_at: '' })
   return ds
 }

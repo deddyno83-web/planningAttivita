@@ -86,7 +86,7 @@ Tutti gli importi sono `numeric(12,2)` **nullable**: vuoto = “non definito”,
 | Leggere/creare/modificare clienti, preventivi, contratti, voci mensili | ✅ | ✅ | ❌ |
 | Importi Creact | ✅ | ✅ | ❌ |
 | Importi personali, riepilogo economico, cronologia privata | ✅ | ❌ (nemmeno via API) | ❌ |
-| Eliminazione definitiva di clienti, preventivi, contratti, voci mensili | ✅ | ❌ (usa gli stati: archiviato, annullato, cessato) | ❌ |
+| Eliminazione definitiva di clienti, preventivi, contratti, voci mensili | ✅ | ❌ (usa gli stati: archiviato, chiuso, terminato) | ❌ |
 | Convertire un preventivo accettato / duplicare | ✅ | ✅ | ❌ |
 | Aggiungere note | ✅ | ✅ | ❌ |
 | Modificare/eliminare note | solo le proprie | solo le proprie | ❌ |
@@ -104,9 +104,9 @@ Ogni indicatore è mostrato **separatamente** per Creact e per l'admin. Gli impo
 | Indicatore | Formula |
 |---|---|
 | Preventivi da accettare | stato Bozza o Inviato; somma degli importi preventivati. Un preventivo accettato/convertito esce da qui e vive solo nel contratto, quindi **non viene contato due volte**. |
-| Contratti attivi | stato Da avviare o In corso; somma degli importi **concordati**. I sospesi sono indicati a parte. |
-| Sviluppi completati | stato Completato; somma degli importi **finali**. I finali mancanti non vengono sostituiti dai concordati. |
-| Totale mensile attivo | voci in stato Attivo con inizio ≤ oggi e fine assente o ≥ oggi. Voci Pianificate e canoni proposti nei preventivi esclusi. |
+| Contratti attivi | stato Attivo (lavoro in corso o con canone mensile); somma degli importi **concordati**. |
+| Contratti chiusi | stato Chiuso (una tantum concluso); importo **finale** se indicato, altrimenti concordato. |
+| Totale mensile attivo | voci in stato Attivo con inizio ≤ oggi e fine assente o ≥ oggi. Voci Terminate e canoni proposti nei preventivi esclusi. |
 | Proiezione 12 mesi (**stima**) | per ogni voce Attiva: importo mensile × numero di scadenze nei prossimi 12 mesi, rispettando inizio e fine. |
 | Rinnovi prossimi 30 giorni | prossima scadenza delle voci Attive tra oggi e oggi + 30. |
 
@@ -114,7 +114,7 @@ Ogni indicatore è mostrato **separatamente** per Creact e per l'admin. Gli impo
 
 **Rinnovi a fine mese**: ogni voce si rinnova nel “giorno di rinnovo” di ogni mese. Se il mese è più corto, la scadenza cade nell'**ultimo giorno del mese**, poi si torna al giorno originale. Esempio giorno 31: 31/01, 28/02 (29/02 negli anni bisestili), 31/03, 30/04, 31/05… La prima scadenza è la prima occorrenza uguale o successiva alla data di inizio; nessuna scadenza dopo la data di fine.
 
-**Conversione preventivo → contratto**: solo da stato Accettato, al massimo una volta (vincolo `unique` + lock della riga). Il preventivo resta invariato e collegato; concordati precompilati dai preventivati (modificabili), finali vuoti. Note e allegati del preventivo restano sul preventivo e si consultano dalla scheda del contratto (scheda “Dal preventivo”). Se il preventivo ha condizioni o canoni mensili proposti, viene creata una voce mensile **Pianificata**, che entra nei totali solo quando la imposti su Attiva.
+**Conversione preventivo → contratto**: solo da stato Accettato, al massimo una volta (vincolo `unique` + lock della riga). Il preventivo resta invariato e collegato; concordati precompilati dai preventivati (modificabili), finali vuoti. Note e allegati del preventivo restano sul preventivo e si consultano dalla scheda del contratto (scheda “Dal preventivo”). Se il preventivo ha condizioni o canoni mensili proposti, viene creata una voce mensile **Attiva** e il contratto resta **Attivo**; altrimenti è una tantum e il contratto nasce **Chiuso** (si segna il concordato e, quando arriva, il saldo).
 
 ## 5. Configurazione Supabase
 
@@ -274,9 +274,10 @@ Il mock (`supabase/tests/mock_supabase.sql`) riproduce ruoli, `auth.uid()`, `aut
 
 - Un solo amministratore; ruoli gestiti solo da SQL.
 - Eliminazioni definitive riservate all'admin; Creact usa gli stati.
-- Contratti “attivi” = Da avviare + In corso.
+- Contratti: solo Attivo o Chiuso. Voci mensili: solo Attivo o Terminato (con data di fine).
 - Rinnovo nei mesi corti all'ultimo giorno del mese.
-- Le condizioni mensili di un preventivo diventano, alla conversione, una voce Pianificata.
+- Le condizioni mensili di un preventivo diventano, alla conversione, una voce Attiva.
+- “Saldato a me da Creact” (con data) è un campo riservato all'admin del contratto; il report “Il mio report” mostra la tua parte per mese, per anno e in totale.
 - Allegati fino a 10 MB (limite configurabile nel bucket, massimo 50 MB sul piano Free).
 - Export Excel con la libreria [write-excel-file](https://www.npmjs.com/package/write-excel-file) (MIT): i testi sono sempre celle di testo, mai formule.
 - Nessuna fatturazione, pagamento o firma digitale.

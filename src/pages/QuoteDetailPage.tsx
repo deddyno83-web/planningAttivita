@@ -211,7 +211,7 @@ export function QuoteDetailPage() {
           )}
           {quote.proposed_monthly_creact !== null || quote.monthly_terms ? (
             <p className="text-xs text-muted-foreground">
-              I costi mensili proposti non entrano nei totali: alla conversione diventano una voce “Pianificata” da confermare nel contratto.
+              I costi mensili proposti non entrano nei totali: alla conversione diventano una voce mensile attiva del contratto. Senza canoni, il contratto nasce già chiuso (una tantum).
             </p>
           ) : null}
         </div>

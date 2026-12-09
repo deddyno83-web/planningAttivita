@@ -14,24 +14,24 @@ function dataset() {
     quote('q4', { status: 'rifiutato', amount_creact: 9999 }),
   ]
   ds.contracts = [
-    contract('k1', { quote_id: 'q3', status: 'in_corso', agreed_creact: 5000 }),
-    contract('k2', { status: 'da_avviare', agreed_creact: 0 }), // zero definito
-    contract('k3', { status: 'completato', agreed_creact: 2000, final_creact: null }),
-    contract('k4', { status: 'completato', agreed_creact: 1000, final_creact: 1100 }),
-    contract('k5', { status: 'sospeso', agreed_creact: 700 }),
+    contract('k1', { quote_id: 'q3', status: 'attivo', agreed_creact: 5000 }),
+    contract('k2', { status: 'attivo', agreed_creact: 0 }), // zero definito
+    contract('k3', { status: 'chiuso', agreed_creact: 2000, final_creact: null }),
+    contract('k4', { status: 'chiuso', agreed_creact: 1000, final_creact: 1100 }),
+    contract('k5', { status: 'chiuso', agreed_creact: null }),
   ]
   ds.monthly = [
     monthly('m1', { status: 'attivo', amount_creact: 100, renewal_day: 31 }),
-    monthly('m2', { status: 'pianificato', amount_creact: 500 }), // non conta
+    monthly('m2', { status: 'terminato', amount_creact: 500 }), // non conta
     monthly('m3', { status: 'attivo', amount_creact: 50, start_date: '2027-02-01', renewal_day: 15 }), // futuro
     monthly('m4', { status: 'attivo', amount_creact: null, renewal_day: 20 }),
-    monthly('m5', { status: 'cessato', amount_creact: 80 }),
+    monthly('m5', { status: 'terminato', amount_creact: 80, end_date: '2026-06-30' }),
   ]
   ds.quotePrivate.set('q1', { quote_id: 'q1', amount_mine: 300, proposed_monthly_mine: null, version: 1, updated_at: '' })
   ds.quotePrivate.set('q2', { quote_id: 'q2', amount_mine: 200, proposed_monthly_mine: null, version: 1, updated_at: '' })
   ds.quotePrivate.set('q3', { quote_id: 'q3', amount_mine: 1500, proposed_monthly_mine: null, version: 1, updated_at: '' })
-  ds.contractPrivate.set('k1', { contract_id: 'k1', agreed_mine: 1500, final_mine: null, version: 1, updated_at: '' })
-  ds.contractPrivate.set('k4', { contract_id: 'k4', agreed_mine: 400, final_mine: 450, version: 1, updated_at: '' })
+  ds.contractPrivate.set('k1', { contract_id: 'k1', agreed_mine: 1500, final_mine: null, paid_mine: false, paid_mine_on: null, version: 1, updated_at: '' })
+  ds.contractPrivate.set('k4', { contract_id: 'k4', agreed_mine: 400, final_mine: 450, paid_mine: true, paid_mine_on: '2026-11-30', version: 1, updated_at: '' })
   ds.monthlyPrivate.set('m1', { item_id: 'm1', monthly_mine: 40, version: 1, updated_at: '' })
   ds.monthlyPrivate.set('m4', { item_id: 'm4', monthly_mine: 10, version: 1, updated_at: '' })
   return ds
@@ -52,16 +52,17 @@ describe('conteggi dashboard', () => {
     expect(d.activeContracts.creact.total).toBe(5000)
   })
 
-  it('contratti attivi: da avviare + in corso; zero definito ≠ mancante', () => {
+  it('contratti attivi: stato attivo; zero definito ≠ mancante', () => {
     expect(d.activeContracts.count).toBe(2)
     expect(d.activeContracts.creact).toEqual({ total: 5000, defined: 2, missing: 0 })
     expect(d.activeContracts.mine).toEqual({ total: 1500, defined: 1, missing: 1 })
-    expect(d.suspendedContracts).toBe(1)
   })
 
-  it('completati: solo importi finali, non sostituiti dai concordati', () => {
-    expect(d.completedContracts.creact).toEqual({ total: 1100, defined: 1, missing: 1 })
-    expect(d.completedContracts.mine).toEqual({ total: 450, defined: 1, missing: 1 })
+  it('chiusi: importo finale se presente, altrimenti concordato; mancanti segnalati', () => {
+    // k3 → 2000 (concordato), k4 → 1100 (finale), k5 → non definito
+    expect(d.closedContracts.creact).toEqual({ total: 3100, defined: 2, missing: 1 })
+    // mio: k4 → 450 (finale); k3 e k5 senza importi miei
+    expect(d.closedContracts.mine).toEqual({ total: 450, defined: 1, missing: 2 })
   })
 
   it('mensile attivo: solo voci attive in corso oggi', () => {
@@ -96,7 +97,7 @@ describe('dashboard per Creact', () => {
     const d = computeDashboard(dataset(), 'creact', TODAY)
     expect(d.openQuotes.mine).toBeNull()
     expect(d.activeContracts.mine).toBeNull()
-    expect(d.completedContracts.mine).toBeNull()
+    expect(d.closedContracts.mine).toBeNull()
     expect(d.monthlyActive.mine).toBeNull()
     expect(d.annualEstimate.mine).toBeNull()
     expect(d.upcomingRenewals.every((r) => r.mine === undefined)).toBe(true)

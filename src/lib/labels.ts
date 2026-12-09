@@ -9,18 +9,13 @@ export const QUOTE_STATUS: Record<QuoteStatus, string> = {
 }
 
 export const CONTRACT_STATUS: Record<ContractStatus, string> = {
-  da_avviare: 'Da avviare',
-  in_corso: 'In corso',
-  sospeso: 'Sospeso',
-  completato: 'Completato',
-  annullato: 'Annullato',
+  attivo: 'Attivo',
+  chiuso: 'Chiuso',
 }
 
 export const MONTHLY_STATUS: Record<MonthlyStatus, string> = {
-  pianificato: 'Pianificato',
   attivo: 'Attivo',
-  sospeso: 'Sospeso',
-  cessato: 'Cessato',
+  terminato: 'Terminato',
 }
 
 export type Tone = 'neutral' | 'info' | 'success' | 'warning' | 'danger' | 'muted'
@@ -34,18 +29,13 @@ export const QUOTE_TONE: Record<QuoteStatus, Tone> = {
 }
 
 export const CONTRACT_TONE: Record<ContractStatus, Tone> = {
-  da_avviare: 'info',
-  in_corso: 'success',
-  sospeso: 'warning',
-  completato: 'neutral',
-  annullato: 'muted',
+  attivo: 'success',
+  chiuso: 'neutral',
 }
 
 export const MONTHLY_TONE: Record<MonthlyStatus, Tone> = {
-  pianificato: 'info',
   attivo: 'success',
-  sospeso: 'warning',
-  cessato: 'muted',
+  terminato: 'muted',
 }
 
 /** Nomi leggibili dei campi, usati nella cronologia. */
@@ -71,6 +61,12 @@ export const FIELD_LABELS: Record<string, string> = {
   final_creact: 'importo finale Creact',
   renewal_day: 'giorno di rinnovo',
   contract_id: 'contratto',
+  agreed_mine: 'importo concordato mio',
+  final_mine: 'importo finale mio',
+  paid_mine: 'saldato a me',
+  paid_mine_on: 'data saldo',
+  monthly_mine: 'importo mensile mio',
+  amount_mine: 'importo mio',
 }
 
 export const ENTITY_LABELS: Record<string, string> = {

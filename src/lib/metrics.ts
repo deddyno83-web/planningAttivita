@@ -13,11 +13,12 @@ import type { Client, Contract, ContractStatus, Dataset, MonthlyItem, Quote, Quo
  * - Preventivi aperti: stato Bozza o Inviato. Valore = somma importi preventivati.
  *   Un preventivo accettato/convertito esce da questo indicatore, quindi il suo
  *   valore non è mai contato due volte (vive solo nel contratto).
- * - Contratti attivi: stato Da avviare o In corso. Valore = somma importi concordati.
- * - Sviluppi completati: stato Completato. Valore = somma importi FINALI
- *   (quelli non definiti sono segnalati, non sostituiti dai concordati).
+ * - Contratti attivi: stato Attivo (lavoro in corso o con parte mensile).
+ *   Valore = somma importi concordati.
+ * - Contratti chiusi: stato Chiuso (una tantum concluso). Valore = importo
+ *   finale se indicato, altrimenti concordato (vedi contractValue).
  * - Totale mensile attivo: voci in stato Attivo con data inizio ≤ oggi e fine
- *   assente o ≥ oggi. Le voci pianificate o proposte nei preventivi non contano.
+ *   assente o ≥ oggi. Le voci proposte nei preventivi non contano.
  * - Stima prossimi 12 mesi: per ogni voce Attiva, importo mensile × numero di
  *   scadenze nei prossimi 12 mesi (rispettando la data di fine). È una STIMA,
  *   non denaro incassato.
@@ -29,7 +30,12 @@ import type { Client, Contract, ContractStatus, Dataset, MonthlyItem, Quote, Quo
  */
 
 export const OPEN_QUOTE_STATUSES: QuoteStatus[] = ['bozza', 'inviato']
-export const ACTIVE_CONTRACT_STATUSES: ContractStatus[] = ['da_avviare', 'in_corso']
+export const ACTIVE_CONTRACT_STATUSES: ContractStatus[] = ['attivo']
+
+/** Valore di un contratto: importo finale se indicato, altrimenti il concordato. */
+export function contractValue(finalAmount: number | null | undefined, agreed: number | null | undefined): number | null {
+  return finalAmount ?? agreed ?? null
+}
 
 export interface Period {
   from?: IsoDate | null
@@ -71,8 +77,7 @@ export interface DashboardMetrics {
   today: IsoDate
   openQuotes: PairSum
   activeContracts: PairSum
-  suspendedContracts: number
-  completedContracts: PairSum
+  closedContracts: PairSum
   monthlyActive: PairSum
   annualEstimate: PairSum
   upcomingRenewals: UpcomingRenewal[]
@@ -94,8 +99,7 @@ export function computeDashboard(ds: Dataset, role: Role, today: IsoDate, period
   )
   const periodContracts = ds.contracts.filter((c) => inPeriod(contractDate(c), period))
   const activeContracts = periodContracts.filter((c) => ACTIVE_CONTRACT_STATUSES.includes(c.status))
-  const completed = periodContracts.filter((c) => c.status === 'completato')
-  const suspended = periodContracts.filter((c) => c.status === 'sospeso').length
+  const closed = periodContracts.filter((c) => c.status === 'chiuso')
 
   const activeMonthly = ds.monthly.filter((m) => isActiveOn(m, today))
   const mineMonthly = (m: MonthlyItem) => ds.monthlyPrivate.get(m.id)?.monthly_mine ?? null
@@ -141,12 +145,14 @@ export function computeDashboard(ds: Dataset, role: Role, today: IsoDate, period
       (c) => c.agreed_creact,
       (c) => ds.contractPrivate.get(c.id)?.agreed_mine ?? null,
     ),
-    suspendedContracts: suspended,
-    completedContracts: pair(
-      completed,
+    closedContracts: pair(
+      closed,
       isAdmin,
-      (c) => c.final_creact,
-      (c) => ds.contractPrivate.get(c.id)?.final_mine ?? null,
+      (c) => contractValue(c.final_creact, c.agreed_creact),
+      (c) => {
+        const p = ds.contractPrivate.get(c.id)
+        return contractValue(p?.final_mine, p?.agreed_mine)
+      },
     ),
     monthlyActive: pair(activeMonthly, isAdmin, (m) => m.amount_creact, mineMonthly),
     annualEstimate,

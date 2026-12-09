@@ -13,6 +13,7 @@ import { QuoteDetailPage } from './pages/QuoteDetailPage'
 import { ContractsPage } from './pages/ContractsPage'
 import { ContractDetailPage } from './pages/ContractDetailPage'
 import { MonthlyPage } from './pages/MonthlyPage'
+import { ReportPage } from './pages/ReportPage'
 import { NotFoundPage } from './pages/NotFoundPage'
 
 // Routing con hash (#/preventivi): funziona con refresh e link diretti anche
@@ -30,6 +31,7 @@ const router = createHashRouter([
       { path: 'contratti', element: <ContractsPage /> },
       { path: 'contratti/:id', element: <ContractDetailPage /> },
       { path: 'mensili', element: <MonthlyPage /> },
+      { path: 'report', element: <ReportPage /> },
       { path: '*', element: <NotFoundPage /> },
     ],
   },

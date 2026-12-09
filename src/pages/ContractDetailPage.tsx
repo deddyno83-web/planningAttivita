@@ -14,6 +14,7 @@ import { ContractFormDialog, MonthlyFormDialog } from '@/components/forms'
 import { ActivityPanel, AttachmentsPanel, NotesPanel } from '@/components/RecordPanels'
 import { deleteWithAttachments } from '@/lib/api'
 import { friendlyError } from '@/lib/errors'
+import { Badge } from '@/components/ui/badge'
 import { formatDate, formatDateTime } from '@/lib/format'
 import { nextRenewal } from '@/lib/renewals'
 import { todayIso } from '@/lib/dates'
@@ -148,7 +149,7 @@ export function ContractDetailPage() {
                         <TD>
                           <MonthlyStatusBadge status={m.status} />
                         </TD>
-                        <TD className="tabular">{m.status === 'cessato' ? '—' : formatDate(nextRenewal(m, today))}</TD>
+                        <TD className="tabular">{m.status === 'terminato' ? '—' : formatDate(nextRenewal(m, today))}</TD>
                         <TD className="text-right">
                           <Money value={m.amount_creact} />
                         </TD>
@@ -251,6 +252,13 @@ export function ContractDetailPage() {
                   </Detail>
                   <Detail label="Finale">
                     <Money value={priv?.final_mine ?? null} className="text-lg font-semibold" />
+                  </Detail>
+                  <Detail label="Saldato a me da Creact">
+                    {priv?.paid_mine ? (
+                      <Badge tone="success">Sì · {formatDate(priv.paid_mine_on)}</Badge>
+                    ) : (
+                      <Badge tone="warning">Non ancora</Badge>
+                    )}
                   </Detail>
                 </dl>
               </CardContent>

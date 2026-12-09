@@ -42,7 +42,7 @@ export function contract(id: string, p: Partial<Contract> = {}): Contract {
     accepted_on: '2026-06-01',
     start_date: null,
     end_date: null,
-    status: 'in_corso',
+    status: 'attivo',
     agreed_creact: null,
     final_creact: null,
     ...p,

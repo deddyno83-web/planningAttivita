@@ -4,8 +4,8 @@
 export type Role = 'admin' | 'creact'
 
 export type QuoteStatus = 'bozza' | 'inviato' | 'accettato' | 'rifiutato' | 'archiviato'
-export type ContractStatus = 'da_avviare' | 'in_corso' | 'sospeso' | 'completato' | 'annullato'
-export type MonthlyStatus = 'pianificato' | 'attivo' | 'sospeso' | 'cessato'
+export type ContractStatus = 'attivo' | 'chiuso'
+export type MonthlyStatus = 'attivo' | 'terminato'
 
 export type Amount = number | null
 
@@ -67,6 +67,9 @@ export interface ContractPrivate {
   contract_id: string
   agreed_mine: Amount
   final_mine: Amount
+  /** Saldato a me da Creact (solo admin). */
+  paid_mine: boolean
+  paid_mine_on: string | null
   version: number
   updated_at: string
 }

@@ -52,7 +52,6 @@ describe('rinnovi a fine mese', () => {
     expect(isActiveOn(base, '2026-03-01')).toBe(true)
     expect(isActiveOn(base, '2026-07-01')).toBe(false)
     expect(isActiveOn({ ...base, start_date: '2026-04-01' }, '2026-03-01')).toBe(false)
-    expect(isActiveOn({ ...base, status: 'pianificato' }, '2026-03-01')).toBe(false)
-    expect(isActiveOn({ ...base, status: 'sospeso' }, '2026-03-01')).toBe(false)
+    expect(isActiveOn({ ...base, status: 'terminato' }, '2026-03-01')).toBe(false)
   })
 })

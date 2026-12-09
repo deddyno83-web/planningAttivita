@@ -12,7 +12,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Button } from './ui/button'
 import { Input, NativeSelect, Textarea } from './ui/input'
 import { DateInput } from './DateInput'
-import { AmountInput, amountState, ConflictBanner, Field, type AmountState } from './common'
+import { AmountInput, amountState, ConflictBanner, Field, PrivateBadge, type AmountState } from './common'
 
 /* ------------------------------------------------------------------ */
 /* Struttura comune                                                    */
@@ -465,7 +465,7 @@ export function ContractFormDialog({
   const [f, setF] = useState({
     client_id: '',
     title: '',
-    status: 'da_avviare' as ContractStatus,
+    status: 'attivo' as ContractStatus,
     accepted_on: '',
     start_date: '',
     end_date: '',
@@ -476,6 +476,7 @@ export function ContractFormDialog({
   const [finalCreact, setFinalCreact] = useState(amountState(null))
   const [agreedMine, setAgreedMine] = useState(amountState(null))
   const [finalMine, setFinalMine] = useState(amountState(null))
+  const [paid, setPaid] = useState({ paid: false, on: '' })
 
   useEffect(() => {
     if (!open) return
@@ -483,7 +484,7 @@ export function ContractFormDialog({
     setF({
       client_id: c?.client_id ?? defaultClientId ?? '',
       title: c?.title ?? '',
-      status: c?.status ?? 'da_avviare',
+      status: c?.status ?? 'attivo',
       accepted_on: c?.accepted_on ?? (c ? '' : todayIso()),
       start_date: c?.start_date ?? '',
       end_date: c?.end_date ?? '',
@@ -494,6 +495,7 @@ export function ContractFormDialog({
     setFinalCreact(amountState(c?.final_creact ?? null))
     setAgreedMine(amountState(currentPrivate?.agreed_mine ?? null))
     setFinalMine(amountState(currentPrivate?.final_mine ?? null))
+    setPaid({ paid: currentPrivate?.paid_mine ?? false, on: currentPrivate?.paid_mine_on ?? '' })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, resetKey])
 
@@ -531,21 +533,29 @@ export function ContractFormDialog({
           agreed_creact: agreedCreact.value,
           final_creact: finalCreact.value,
         }
-        const priv = { agreed_mine: agreedMine.value ?? null, final_mine: finalMine.value ?? null }
+        const priv = {
+          agreed_mine: agreedMine.value ?? null,
+          final_mine: finalMine.value ?? null,
+          paid_mine: paid.paid,
+          paid_mine_on: paid.paid ? paid.on || todayIso() : null,
+        }
         let id: string
         if (contract && base !== undefined) {
           await updateRow('contracts', contract.id, base, values)
           id = contract.id
           if (
             isAdmin &&
-            (priv.agreed_mine !== (currentPrivate?.agreed_mine ?? null) || priv.final_mine !== (currentPrivate?.final_mine ?? null))
+            (priv.agreed_mine !== (currentPrivate?.agreed_mine ?? null) ||
+              priv.final_mine !== (currentPrivate?.final_mine ?? null) ||
+              priv.paid_mine !== (currentPrivate?.paid_mine ?? false) ||
+              priv.paid_mine_on !== (currentPrivate?.paid_mine_on ?? null))
           ) {
             await updatePrivate('contract_private', id, privBase.base, priv)
           }
           toast.success('Contratto aggiornato')
         } else {
           id = await insertRow('contracts', values)
-          if (isAdmin && (priv.agreed_mine !== null || priv.final_mine !== null)) {
+          if (isAdmin && (priv.agreed_mine !== null || priv.final_mine !== null || priv.paid_mine)) {
             await updatePrivate('contract_private', id, undefined, priv)
           }
           toast.success('Contratto creato')
@@ -569,7 +579,11 @@ export function ContractFormDialog({
             allowCreate
           />
         </Field>
-        <Field label="Stato" htmlFor="c-status">
+        <Field
+          label="Stato"
+          htmlFor="c-status"
+          hint="Attivo: lavoro in corso o con un canone mensile. Chiuso: una tantum concluso."
+        >
           <NativeSelect id="c-status" value={f.status} onChange={(e) => setF({ ...f, status: e.target.value as ContractStatus })}>
             {Object.entries(CONTRACT_STATUS).map(([k, v]) => (
               <option key={k} value={k}>
@@ -600,7 +614,7 @@ export function ContractFormDialog({
           label="Importo finale Creact"
           state={finalCreact}
           onChange={setFinalCreact}
-          hint="Lascia vuoto finché non è definito: non viene sostituito dal concordato."
+          hint="Facoltativo: se vuoto vale l’importo concordato."
         />
         {isAdmin && (
           <>
@@ -611,11 +625,30 @@ export function ContractFormDialog({
               state={finalMine}
               onChange={setFinalMine}
               isPrivate
-              hint="Lascia vuoto finché non è definito: non viene sostituito dal concordato."
+              hint="Facoltativo: se vuoto vale l’importo concordato."
             />
           </>
         )}
       </div>
+      {isAdmin && (
+        <div className="grid gap-3 rounded-md border border-violet-200 bg-violet-50/60 p-3 sm:grid-cols-2 sm:items-end">
+          <label className="flex items-center gap-2 text-sm font-medium" htmlFor="c-paid">
+            <input
+              id="c-paid"
+              type="checkbox"
+              className="size-4 accent-violet-700"
+              checked={paid.paid}
+              onChange={(e) => setPaid({ paid: e.target.checked, on: e.target.checked ? paid.on || todayIso() : '' })}
+            />
+            Saldato a me da Creact <PrivateBadge />
+          </label>
+          {paid.paid && (
+            <Field label="Data del saldo" htmlFor="c-paid-on">
+              <DateInput id="c-paid-on" className="sm:w-full" value={paid.on} onChange={(v) => setPaid({ ...paid, on: v })} />
+            </Field>
+          )}
+        </div>
+      )}
       <Advanced defaultOpen={!!contract}>
         <Field label="Descrizione" htmlFor="c-desc">
           <Textarea id="c-desc" value={f.description} maxLength={10000} onChange={(e) => setF({ ...f, description: e.target.value })} />
@@ -657,7 +690,7 @@ export function MonthlyFormDialog({
     start_date: '',
     renewal_day: '',
     end_date: '',
-    status: 'pianificato' as MonthlyStatus,
+    status: 'attivo' as MonthlyStatus,
     notes: '',
   })
   const [amountCreact, setAmountCreact] = useState(amountState(null))
@@ -673,7 +706,7 @@ export function MonthlyFormDialog({
       start_date: start,
       renewal_day: String(m?.renewal_day ?? parseIso(start).d),
       end_date: m?.end_date ?? '',
-      status: m?.status ?? 'pianificato',
+      status: m?.status ?? 'attivo',
       notes: m?.notes ?? '',
     })
     setAmountCreact(amountState(m?.amount_creact ?? null))
@@ -689,7 +722,9 @@ export function MonthlyFormDialog({
   const day = Number(f.renewal_day)
   const dayInvalid = !Number.isInteger(day) || day < 1 || day > 31
   const datesInvalid = f.end_date !== '' && f.start_date !== '' && f.end_date < f.start_date
+  const endMissing = f.status === 'terminato' && f.end_date === ''
   const valid =
+    !endMissing &&
     f.contract_id !== '' &&
     f.description.trim() !== '' &&
     f.start_date !== '' &&
@@ -746,8 +781,15 @@ export function MonthlyFormDialog({
         <Input id="m-desc" value={f.description} maxLength={500} onChange={(e) => setF({ ...f, description: e.target.value })} />
       </Field>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Stato" htmlFor="m-status" hint="Solo le voci “Attivo” entrano nei totali.">
-          <NativeSelect id="m-status" value={f.status} onChange={(e) => setF({ ...f, status: e.target.value as MonthlyStatus })}>
+        <Field label="Stato" htmlFor="m-status" hint="Terminato: il canone non continua più dopo la data di fine.">
+          <NativeSelect
+            id="m-status"
+            value={f.status}
+            onChange={(e) => {
+              const status = e.target.value as MonthlyStatus
+              setF({ ...f, status, end_date: status === 'terminato' && !f.end_date ? todayIso() : f.end_date })
+            }}
+          >
             {Object.entries(MONTHLY_STATUS).map(([k, v]) => (
               <option key={k} value={k}>
                 {v}
@@ -776,7 +818,12 @@ export function MonthlyFormDialog({
         <Field label="Data di inizio" htmlFor="m-start" required>
           <DateInput id="m-start" className="sm:w-full" value={f.start_date} onChange={(v) => setF({ ...f, start_date: v })} />
         </Field>
-        <Field label="Data di fine" htmlFor="m-end" hint="Facoltativa." error={datesInvalid ? 'La fine precede l’inizio' : null}>
+        <Field
+          label="Data di fine"
+          htmlFor="m-end"
+          hint={f.status === 'terminato' ? 'Ultimo mese in cui il canone è dovuto.' : 'Facoltativa.'}
+          error={datesInvalid ? 'La fine precede l’inizio' : endMissing ? 'Indica quando è terminato' : null}
+        >
           <DateInput id="m-end" className="sm:w-full" value={f.end_date} onChange={(v) => setF({ ...f, end_date: v })} />
         </Field>
         <AmountInput id="m-creact" label="Importo mensile Creact" state={amountCreact} onChange={setAmountCreact} />
