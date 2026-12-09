@@ -1,17 +1,20 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate } from 'react-router'
 import { toast } from 'sonner'
-import { ExternalLink, Link2, Minus, Plus, RefreshCw } from 'lucide-react'
+import { ExternalLink, Link2, Minus, Plus, PlusCircle, RefreshCw } from 'lucide-react'
 import { useSession } from '@/auth/AuthProvider'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table'
-import { Explain, Field, LoadingState, Money, PageHeader, PrivateBadge } from '@/components/common'
+import { AmountInput, Explain, Field, LoadingState, Money, PageHeader, PrivateBadge, type AmountState } from '@/components/common'
+import { DateInput } from '@/components/DateInput'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { getAdminSetting, setAdminSetting } from '@/lib/api'
 import { friendlyError } from '@/lib/errors'
-import { getSheetsToken, GoogleAccessError, hasGoogleToken, readSheetTab } from '@/lib/google'
+import { appendLedgerEntry, getSheetsToken, GoogleAccessError, hadGoogleToken, hasGoogleToken, readSheetTab, type NewLedgerEntry } from '@/lib/google'
 import { parseLedger, sheetIdFromUrl, type Ledger, type LedgerGroup } from '@/lib/ledger'
 import { cn } from '@/lib/utils'
 
@@ -29,8 +32,13 @@ function errorMessage(e: unknown): string {
   return e instanceof GoogleAccessError ? e.message : friendlyError(e)
 }
 
-function GroupCard({ g }: { g: LedgerGroup }) {
-  const [open, setOpen] = useState(false)
+const MONTHS = ['GENNAIO', 'FEBBRAIO', 'MARZO', 'APRILE', 'MAGGIO', 'GIUGNO', 'LUGLIO', 'AGOSTO', 'SETTEMBRE', 'OTTOBRE', 'NOVEMBRE', 'DICEMBRE']
+const todayIso = () => {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+function GroupCard({ g, onShow }: { g: LedgerGroup; onShow: () => void }) {
   const positive = g.sign === 1
   return (
     <Card>
@@ -65,45 +73,148 @@ function GroupCard({ g }: { g: LedgerGroup }) {
           </p>
         )}
         {g.entries.length > 0 && (
-          <div className="mt-3">
-            <button
-              type="button"
-              className="text-xs font-medium text-primary hover:underline"
-              aria-expanded={open}
-              onClick={() => setOpen((o) => !o)}
-            >
-              {open ? 'Nascondi' : 'Mostra'} le {g.entries.length} righe
-            </button>
-            {open && (
-              <div className="mt-2 max-h-80 overflow-auto rounded border">
-                <Table>
-                  <THead>
-                    <TR>
-                      <TH>Riga</TH>
-                      {g.hasDates ? <TH>Data</TH> : null}
-                      <TH>Descrizione</TH>
-                      <TH className="text-right">Importo</TH>
-                    </TR>
-                  </THead>
-                  <TBody>
-                    {g.entries.map((e) => (
-                      <TR key={e.row} className={cn(e.carryover && 'bg-muted/50 font-medium')}>
-                        <TD className="tabular text-muted-foreground">{e.row}</TD>
-                        {g.hasDates ? <TD className="whitespace-nowrap">{e.date ?? ''}</TD> : null}
-                        <TD>{e.label}</TD>
-                        <TD className="text-right tabular">
-                          <Money value={e.amount} />
-                        </TD>
-                      </TR>
-                    ))}
-                  </TBody>
-                </Table>
-              </div>
-            )}
-          </div>
+          <button type="button" className="mt-3 text-xs font-medium text-primary hover:underline" onClick={onShow}>
+            Vedi le {g.entries.length} righe
+          </button>
         )}
       </CardContent>
     </Card>
+  )
+}
+
+/** Dettaglio a tutta larghezza: niente scroll interno, testo che va a capo. */
+function GroupDetail({ g }: { g: LedgerGroup }) {
+  if (g.entries.length === 0) return <p className="py-6 text-sm text-muted-foreground">Nessuna riga.</p>
+  return (
+    <div className="rounded-lg border">
+      <Table>
+        <THead>
+          <TR>
+            <TH className="w-14">Riga</TH>
+            {g.hasDates ? <TH className="hidden w-28 sm:table-cell">Data</TH> : null}
+            <TH>Descrizione</TH>
+            <TH className="w-32 text-right">Importo</TH>
+          </TR>
+        </THead>
+        <TBody>
+          {g.entries.map((e) => (
+            <TR key={e.row} className={cn(e.carryover && 'bg-muted/50 font-medium')}>
+              <TD className="tabular text-muted-foreground">{e.row}</TD>
+              {g.hasDates ? <TD className="hidden whitespace-nowrap sm:table-cell">{e.date ?? ''}</TD> : null}
+              <TD className="whitespace-normal break-words">
+                {e.label || <span className="text-muted-foreground">—</span>}
+                {g.hasDates && e.date ? <span className="block text-xs text-muted-foreground sm:hidden">{e.date}</span> : null}
+              </TD>
+              <TD className="text-right tabular whitespace-nowrap">
+                <Money value={e.amount} />
+              </TD>
+            </TR>
+          ))}
+          <TR className="border-t-2 font-semibold">
+            <TD />
+            {g.hasDates ? <TD className="hidden sm:table-cell" /> : null}
+            <TD>Totale {g.label}</TD>
+            <TD className="text-right tabular whitespace-nowrap">
+              <Money value={g.total} />
+            </TD>
+          </TR>
+        </TBody>
+      </Table>
+    </div>
+  )
+}
+
+function AddEntryDialog({
+  open,
+  onOpenChange,
+  groups,
+  initialKey,
+  onSave,
+}: {
+  open: boolean
+  onOpenChange: (o: boolean) => void
+  groups: LedgerGroup[]
+  initialKey: string
+  onSave: (key: string, entry: NewLedgerEntry) => Promise<void>
+}) {
+  const [key, setKey] = useState(initialKey)
+  const [date, setDate] = useState(todayIso())
+  const [amount, setAmount] = useState<AmountState>({ text: '', value: null })
+  const [label, setLabel] = useState('')
+  const [busy, setBusy] = useState(false)
+  const g = groups.find((x) => x.key === key) ?? groups[0]
+
+  useEffect(() => {
+    if (!open) return
+    setKey(initialKey)
+    setDate(todayIso())
+    setAmount({ text: '', value: null })
+    setBusy(false)
+  }, [open, initialKey])
+
+  useEffect(() => {
+    // per le voci mensili la descrizione è di solito il mese
+    setLabel(g && g.type === 'voce' ? MONTHS[new Date().getMonth()] : '')
+  }, [g?.key]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!g) return null
+  const valid = typeof amount.value === 'number' && amount.value !== 0 && (!g.hasDates || date !== '')
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!valid || busy) return
+    setBusy(true)
+    try {
+      await onSave(g.key, { amount: amount.value as number, label, date: g.hasDates ? date : null })
+      onOpenChange(false)
+    } catch (err) {
+      toast.error(errorMessage(err))
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => !busy && onOpenChange(o)}>
+      <DialogContent>
+        <form onSubmit={(e) => void submit(e)} className="grid gap-4">
+          <DialogHeader>
+            <DialogTitle>Aggiungi una riga al foglio</DialogTitle>
+            <DialogDescription>Viene scritta direttamente nel tuo foglio Google, scheda “{TAB}”, sotto l'ultima riga della voce.</DialogDescription>
+          </DialogHeader>
+          <Field label="Voce" htmlFor="entry-kind">
+            <select
+              id="entry-kind"
+              value={g.key}
+              onChange={(e) => setKey(e.target.value)}
+              className="h-9 rounded-md border border-input bg-transparent px-3 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {groups.map((x) => (
+                <option key={x.key} value={x.key}>
+                  {x.label} ({x.sign === 1 ? 'aggiunge' : 'sottrae'})
+                </option>
+              ))}
+            </select>
+          </Field>
+          {g.hasDates && (
+            <Field label="Data" htmlFor="entry-date" required>
+              <DateInput id="entry-date" value={date} onChange={setDate} />
+            </Field>
+          )}
+          <AmountInput id="entry-amount" label="Importo" state={amount} onChange={setAmount} hint="Esempio: 150 oppure 1.250,50" />
+          <Field label={g.type === 'voce' ? 'Mese o descrizione' : 'Descrizione'} htmlFor="entry-label">
+            <Input id="entry-label" value={label} onChange={(e) => setLabel(e.target.value)} maxLength={200} />
+          </Field>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
+              Annulla
+            </Button>
+            <Button type="submit" disabled={!valid || busy}>
+              {busy ? 'Scrivo…' : 'Aggiungi al foglio'}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   )
 }
 
@@ -114,6 +225,9 @@ export function LedgerPage() {
   const [draft, setDraft] = useState('')
   const [editing, setEditing] = useState(false)
   const [state, setState] = useState<State>({ status: 'idle' })
+  const [detailKey, setDetailKey] = useState<string>('fatture')
+  const [adding, setAdding] = useState(false)
+  const detailRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     if (!isAdmin) return
@@ -180,6 +294,15 @@ export function LedgerPage() {
 
   const ledger = state.status === 'ok' ? state.ledger : null
 
+  const addEntry = async (key: string, entry: NewLedgerEntry) => {
+    if (!sheetId) return
+    const token = await getSheetsToken(true)
+    const row = await appendLedgerEntry(token, sheetId, TAB, key, entry)
+    toast.success(`Riga ${row} aggiunta al foglio`)
+    setDetailKey(key)
+    await load(false)
+  }
+
   return (
     <>
       <PageHeader
@@ -192,6 +315,11 @@ export function LedgerPage() {
         actions={
           sheetId && !editing ? (
             <>
+              {state.status === 'ok' && (
+                <Button onClick={() => setAdding(true)}>
+                  <PlusCircle /> Aggiungi riga
+                </Button>
+              )}
               <Button variant="outline" onClick={() => void load(true)} disabled={state.status === 'loading'}>
                 <RefreshCw className={cn(state.status === 'loading' && 'animate-spin')} /> Aggiorna
               </Button>
@@ -234,7 +362,7 @@ export function LedgerPage() {
             <Card className="mb-6 border-amber-200 bg-amber-50">
               <CardContent className="flex flex-col gap-3 pt-5 sm:flex-row sm:items-center sm:justify-between">
                 <p className="text-sm text-amber-900">{state.message}</p>
-                <Button onClick={() => void load(true)}>{state.needsLogin ? 'Collega Google' : 'Riprova'}</Button>
+                <Button onClick={() => void load(true)}>{state.needsLogin ? (hadGoogleToken() ? 'Riconnetti Google' : 'Collega Google') : 'Riprova'}</Button>
               </CardContent>
             </Card>
           )}
@@ -281,9 +409,47 @@ export function LedgerPage() {
 
               <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                 {ledger.groups.map((g) => (
-                  <GroupCard key={g.key} g={g} />
+                  <GroupCard
+                    key={g.key}
+                    g={g}
+                    onShow={() => {
+                      setDetailKey(g.key)
+                      detailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                    }}
+                  />
                 ))}
               </div>
+
+              <div ref={detailRef} className="scroll-mt-4" />
+              <Card className="mb-6">
+                <CardHeader>
+                  <CardTitle>Dettaglio righe</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <Tabs value={ledger.groups.some((g) => g.key === detailKey) ? detailKey : ledger.groups[0]?.key} onValueChange={setDetailKey}>
+                    <TabsList className="h-auto flex-wrap justify-start">
+                      {ledger.groups.map((g) => (
+                        <TabsTrigger key={g.key} value={g.key}>
+                          {g.label} <span className="text-xs text-muted-foreground">{g.entries.length}</span>
+                        </TabsTrigger>
+                      ))}
+                    </TabsList>
+                    {ledger.groups.map((g) => (
+                      <TabsContent key={g.key} value={g.key}>
+                        <GroupDetail g={g} />
+                      </TabsContent>
+                    ))}
+                  </Tabs>
+                </CardContent>
+              </Card>
+
+              <AddEntryDialog
+                open={adding}
+                onOpenChange={setAdding}
+                groups={ledger.groups}
+                initialKey={ledger.groups.some((g) => g.key === detailKey) ? detailKey : (ledger.groups[0]?.key ?? '')}
+                onSave={addEntry}
+              />
 
               <Explain>
                 Da avere = Fatture + le altre voci con colonna COSTO − Macchina − Saldato. Le colonne sono riconosciute dalle intestazioni in riga 1

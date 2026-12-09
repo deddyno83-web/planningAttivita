@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseCellAmount, parseLedger, sheetIdFromUrl, type Cell } from './ledger'
+import { columnLetter, extendRanges, parseCellAmount, parseLedger, planLedgerWrite, sheetIdFromUrl, type Cell } from './ledger'
 
 // Dati fittizi con la stessa struttura del foglio: blocchi affiancati separati da colonne vuote.
 const header: Cell[] = ['DATA', 'COSTO', 'Descrizione', '', 'Macchina', 'COSTO', '', 'Voce A Mese', 'COSTO', '', 'Voce B', 'COSTO', '', 'SALDATO', 'Data', 'Descrizione']
@@ -61,6 +61,38 @@ describe('conti con Creact', () => {
   it('blocco obbligatorio mancante segnalato', () => {
     const noSaldato = grid.map((r) => r.map((c) => (c === 'SALDATO' ? 'ALTRO' : c)))
     expect(parseLedger(noSaldato).missing).toEqual(['SALDATO'])
+  })
+})
+
+describe('scrittura sul foglio', () => {
+  const l = parseLedger(grid)
+  const key = (label: string) => l.groups.find((g) => g.label === label)!.key
+
+  it('usa la prima riga libera del blocco sopra TOTALE', () => {
+    expect(l.summaryRow).toBe(8)
+    expect(planLedgerWrite(grid, l, key('Voce b'))).toEqual({ row: 7, insert: false })
+    expect(planLedgerWrite(grid, l, key('Voce a mese'))).toEqual({ row: 7, insert: false })
+  })
+
+  it('se il blocco è pieno inserisce una riga al posto di TOTALE', () => {
+    expect(planLedgerWrite(grid, l, 'fatture')).toEqual({ row: 8, insert: true })
+    expect(planLedgerWrite(grid, l, key('Macchina'))).toEqual({ row: 8, insert: true })
+  })
+
+  it('senza riga TOTALE scrive in fondo', () => {
+    const noTot = grid.slice(0, 7)
+    expect(planLedgerWrite(noTot, parseLedger(noTot), 'saldato')).toEqual({ row: 8, insert: false })
+  })
+
+  it('allarga solo gli intervalli che finivano sulla riga prima di TOTALE', () => {
+    expect(extendRanges('=SUM(B2:B41)', 41, 42)).toBe('=SUM(B2:B42)')
+    expect(extendRanges('=SUM($N$2:$N$41)+B4', 41, 42)).toBe('=SUM($N$2:$N$42)+B4')
+    expect(extendRanges('=SUM(B2:B410)', 41, 42)).toBe('=SUM(B2:B410)')
+    expect(extendRanges('=B43-F43', 41, 42)).toBe('=B43-F43')
+  })
+
+  it('lettere di colonna', () => {
+    expect([0, 13, 25, 26].map(columnLetter)).toEqual(['A', 'N', 'Z', 'AA'])
   })
 })
 

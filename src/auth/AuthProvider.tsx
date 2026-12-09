@@ -3,6 +3,7 @@ import type { Session } from '@supabase/supabase-js'
 import { supabase, oauthRedirectUrl } from '@/lib/supabase'
 import { fetchMembers, fetchRole } from '@/lib/api'
 import { friendlyError } from '@/lib/errors'
+import { forgetGoogleToken } from '@/lib/google'
 import type { Member, Role } from '@/lib/types'
 
 type AuthState =
@@ -85,6 +86,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const signOut = useCallback(async () => {
+    forgetGoogleToken()
     await supabase.auth.signOut()
     setState({ status: 'signed_out' })
   }, [])

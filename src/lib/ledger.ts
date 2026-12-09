@@ -46,6 +46,8 @@ export interface LedgerGroup {
   total: number
   /** Righe con un importo scritto ma non leggibile. */
   skipped: number[]
+  /** Colonne del blocco (indice da 0). */
+  cols: { date: number | null; amount: number; label: number }
 }
 
 export interface Ledger {
@@ -56,6 +58,8 @@ export interface Ledger {
   missing: string[]
   /** Valore della riga "DIFFERENZA" del foglio, se c'è (per confronto). */
   sheetBalance: number | null
+  /** Prima riga (da 1) con una cella "TOTALE": le righe nuove vanno sopra. */
+  summaryRow: number | null
 }
 
 export const DEFAULT_SUBTRACT_WORDS = ['macchina']
@@ -176,6 +180,7 @@ export function parseLedger(grid: Cell[][], subtractWords: string[] = DEFAULT_SU
       carryover,
       current,
       total: (cents(carryover) + cents(current)) / 100,
+      cols: { date: layout.dateCol, amount: layout.amountCol, label: layout.labelCol },
     }
   })
   // ordine: prima ciò che aggiunge, poi ciò che sottrae (saldato in fondo)
@@ -185,7 +190,50 @@ export function parseLedger(grid: Cell[][], subtractWords: string[] = DEFAULT_SU
   const missing: string[] = []
   if (!groups.some((g) => g.type === 'fatture')) missing.push('DATA | COSTO | Descrizione')
   if (!groups.some((g) => g.type === 'saldato')) missing.push('SALDATO')
-  return { groups, balance, missing, sheetBalance: findSheetBalance(grid) }
+  const summaryIdx = grid.findIndex((row, i) => i > 0 && (row ?? []).some((c) => norm(c) === 'totale'))
+  return { groups, balance, missing, sheetBalance: findSheetBalance(grid), summaryRow: summaryIdx > 0 ? summaryIdx + 1 : null }
+}
+
+/**
+ * Dove scrivere una nuova riga di un blocco: la prima riga libera (tutte le celle
+ * del blocco vuote) dopo l'ultima già usata e sopra la riga TOTALE. Se non c'è
+ * spazio, si inserisce una riga nuova al posto della riga TOTALE (che scende di uno).
+ */
+export function planLedgerWrite(grid: Cell[][], ledger: Ledger, key: string): { row: number; insert: boolean } {
+  const g = ledger.groups.find((x) => x.key === key)
+  if (!g) throw new Error('Voce non trovata nel foglio.')
+  const cols = [g.cols.date, g.cols.amount, g.cols.label].filter((c): c is number => c !== null)
+  let last = 1
+  for (let r = 2; r <= grid.length; r++) {
+    if (ledger.summaryRow !== null && r >= ledger.summaryRow) break
+    if (cols.some((c) => !isBlank(grid[r - 1]?.[c]))) last = r
+  }
+  const end = ledger.summaryRow ?? Number.POSITIVE_INFINITY
+  for (let r = last + 1; r < end; r++) {
+    if (cols.every((c) => isBlank(grid[r - 1]?.[c]))) return { row: r, insert: false }
+  }
+  return { row: ledger.summaryRow!, insert: true }
+}
+
+/**
+ * Dopo l'inserimento di una riga sopra TOTALE, Google non allarga gli intervalli che
+ * finivano proprio sulla riga prima (es. SUM(B3:B41) con la nuova riga 42): li allarghiamo noi.
+ */
+export function extendRanges(formula: string, oldEnd: number, newEnd: number): string {
+  return formula.replace(/(\$?[A-Z]{1,3}\$?\d+:\$?[A-Z]{1,3}\$?)(\d+)(?!\d)/g, (m, head: string, end: string) =>
+    Number(end) === oldEnd ? `${head}${newEnd}` : m,
+  )
+}
+
+export function columnLetter(index: number): string {
+  let n = index + 1
+  let s = ''
+  while (n > 0) {
+    const r = (n - 1) % 26
+    s = String.fromCharCode(65 + r) + s
+    n = Math.floor((n - 1) / 26)
+  }
+  return s
 }
 
 function findSheetBalance(grid: Cell[][]): number | null {

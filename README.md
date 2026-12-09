@@ -289,10 +289,15 @@ Blocchi riconosciuti dall'intestazione in riga 1: `DATA | COSTO | Descrizione` (
 (+, oppure − se il nome contiene "macchina"), `SALDATO | Data | Descrizione` (−). Le righe "ANNO …" sono il riporto
 dell'anno precedente e sono incluse. Nessun nome o dato del foglio è nel codice.
 
-- Il foglio è letto **dal browser dell'admin** con il suo account Google (OAuth, sola lettura
-  `spreadsheets.readonly`). Nessun segreto nel frontend, nessuna copia dei dati su Supabase.
+- Il foglio è letto e scritto **dal browser dell'admin** con il suo account Google (OAuth, ambito
+  `spreadsheets`). Nessun segreto nel frontend, nessuna copia dei dati su Supabase.
+- Il token Google (valido circa 1 ora) resta nel browser fino alla scadenza e viene cancellato con "Esci";
+  dopo la scadenza basta un clic su "Riconnetti Google". Un rinnovo senza clic richiederebbe un server.
+- **Aggiungi riga** scrive nella prima riga libera della voce sopra la riga TOTALE; se la voce è piena
+  inserisce una riga sopra TOTALE e allarga le somme `X2:X<riga prima>` della riga TOTALE.
+  Dopo ogni lettura il totale calcolato è confrontato con la riga DIFFERENZA del foglio.
 - Il link del foglio è salvato nella tabella `admin_settings`, leggibile solo dall'admin (RLS).
 - Il file deve essere un **Foglio Google** (non un .xlsx caricato su Drive): in caso, *File › Salva come Fogli Google*.
-- Configurazione: API Google Sheets abilitata nel progetto Google Cloud, ambito `spreadsheets.readonly` in *Accesso ai dati*,
+- Configurazione: API Google Sheets abilitata nel progetto Google Cloud, ambito `spreadsheets` in *Accesso ai dati*,
   variabile di repository `VITE_GOOGLE_CLIENT_ID` (Client ID OAuth web, pubblico).
 
