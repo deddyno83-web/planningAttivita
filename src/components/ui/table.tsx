@@ -21,7 +21,7 @@ export function Table({ className, stack = true, ...props }: React.TableHTMLAttr
     })
   })
   return (
-    <div className={cn('w-full overflow-x-auto', stack && 'table-stack')}>
+    <div className={cn('relative w-full overflow-x-auto', stack && 'table-stack')}>
       <table ref={ref} className={cn('w-full caption-bottom text-sm', className)} {...props} />
     </div>
   )

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { NavLink, Outlet, useLocation } from 'react-router'
-import { BarChart3, Building2, Scale, Settings, CalendarClock, FileSignature, FileText, LayoutDashboard, LogOut, Menu, X } from 'lucide-react'
+import { BarChart3, Building2, Scale, Settings, CalendarClock, FileSignature, FileText, LayoutDashboard, LogOut, Menu, Users, X } from 'lucide-react'
 import { useSession } from '@/auth/AuthProvider'
 import { useData } from '@/hooks/DataProvider'
 import { Button } from './ui/button'
@@ -15,6 +15,7 @@ const NAV = [
   { to: '/mensili', label: 'Costi mensili', icon: CalendarClock },
   { to: '/report', label: 'Il mio report', icon: BarChart3, adminOnly: true },
   { to: '/conti', label: 'Conti con Creact', icon: Scale, adminOnly: true },
+  { to: '/utenti', label: 'Utenti e collaboratori', icon: Users, adminOnly: true },
   { to: '/opzioni', label: 'Opzioni e backup', icon: Settings, adminOnly: true },
 ]
 
@@ -71,12 +72,14 @@ function NavItems({ onNavigate }: { onNavigate?: () => void }) {
 
 function UserBox() {
   const { session, role, signOut } = useSession()
+  const { data } = useData()
+  const partner = data?.partners[0]?.name
   return (
     <div className="border-t p-3">
       <p className="truncate text-sm font-medium" title={session.user.email ?? ''}>
         {session.user.email}
       </p>
-      <p className="text-xs text-muted-foreground">{role === 'admin' ? 'Amministratore' : 'Collaboratore Creact'}</p>
+      <p className="text-xs text-muted-foreground">{role === 'admin' ? 'Amministratore' : partner ? `Collaboratore ${partner}` : 'Collaboratore'}</p>
       <Button variant="ghost" size="sm" className="mt-2 w-full justify-start" onClick={() => void signOut()}>
         <LogOut /> Esci
       </Button>

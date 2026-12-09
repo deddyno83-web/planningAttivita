@@ -32,7 +32,7 @@ export function LoginPage({ error }: { error?: string }) {
       <Brand />
       <h1 className="mt-6 text-xl font-semibold">Accedi</h1>
       <p className="mt-1 text-sm text-muted-foreground">
-        Area riservata alla collaborazione tra l'amministratore e Creact. L'accesso è consentito solo agli account Google autorizzati.
+        Area riservata all'amministratore e ai suoi collaboratori. L'accesso è consentito solo agli account Google autorizzati.
       </p>
       {error && (
         <p role="alert" className="mt-4 rounded-md bg-rose-50 p-3 text-sm text-rose-800">

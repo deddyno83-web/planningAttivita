@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import { Download, Pencil, Plus, Trash2 } from 'lucide-react'
+import { PartnerBadge, PartnerFilter, matchesPartner, usePartnerColumnName } from '@/components/Partners'
 import { useData } from '@/hooks/DataProvider'
 import { useSession } from '@/auth/AuthProvider'
 import { Button } from '@/components/ui/button'
@@ -84,7 +85,12 @@ export function MonthlyPage() {
   const [dialog, setDialog] = useState<{ item?: MonthlyItem } | null>(null)
   const [toDelete, setToDelete] = useState<MonthlyItem | null>(null)
   const today = todayIso()
-  const f = { q: params.get('q') ?? '', status: params.get('stato') ?? '', client: params.get('cliente') ?? '' }
+  const f = {
+    q: params.get('q') ?? '',
+    status: params.get('stato') ?? '',
+    client: params.get('cliente') ?? '',
+    partner: params.get('con') ?? '',
+  }
   const set = (patch: Record<string, string>) => {
     const next = new URLSearchParams(params)
     for (const [k, v] of Object.entries(patch)) (v ? next.set(k, v) : next.delete(k))
@@ -102,10 +108,12 @@ export function MonthlyPage() {
       return (
         (!f.status || m.status === f.status) &&
         (!f.client || c?.client_id === f.client) &&
+        (!f.partner || (!!c && matchesPartner(f.partner, c.partner_id))) &&
         matches(f.q, m.description, c?.code, c?.title, c ? clientsById.get(c.client_id)?.name : '')
       )
     })
-  }, [data, f.status, f.client, f.q, contractsById, clientsById])
+  }, [data, f.status, f.client, f.q, f.partner, contractsById, clientsById])
+  const who = usePartnerColumnName(f.partner)
   const active = Object.values(f).some(Boolean)
 
   return (
@@ -166,6 +174,7 @@ export function MonthlyPage() {
         <SearchFilter value={f.q} onChange={(v) => set({ q: v })} placeholder="Servizio, contratto, cliente…" />
         <SelectFilter id="f-client" label="Cliente" value={f.client} onChange={(v) => set({ cliente: v })} options={(data?.clients ?? []).map((c) => [c.id, c.name])} />
         <SelectFilter id="f-status" label="Stato" value={f.status} onChange={(v) => set({ stato: v })} options={Object.entries(MONTHLY_STATUS)} />
+        <PartnerFilter value={f.partner} onChange={(v) => set({ con: v })} />
       </FilterBar>
 
       {error ? (
@@ -185,11 +194,11 @@ export function MonthlyPage() {
                 <TH>Servizio</TH>
                 <TH className="hidden md:table-cell">Cliente / contratto</TH>
                 <TH>Stato</TH>
-                <TH className="hidden lg:table-cell">Inizio</TH>
+                <TH className="hidden xl:table-cell">Inizio</TH>
                 <TH className="hidden sm:table-cell">Giorno</TH>
                 <TH>Prossima scadenza</TH>
-                <TH className="hidden lg:table-cell">Fine</TH>
-                <TH className="text-right">Creact/mese</TH>
+                <TH className="hidden xl:table-cell">Fine</TH>
+                <TH className="text-right">{who}/mese</TH>
                 {isAdmin && <TH className="text-right">Mio/mese</TH>}
                 {isAdmin && <TH>Rate a me</TH>}
                 <TH>
@@ -203,7 +212,9 @@ export function MonthlyPage() {
                 const next = m.status === 'terminato' ? null : nextRenewal(m, today)
                 return (
                   <TR key={m.id}>
-                    <TD className="font-medium">{m.description}</TD>
+                    <TD className="font-medium">
+                      {m.description} {c && <PartnerBadge partnerId={c.partner_id} hideDefault />}
+                    </TD>
                     <TD className="hidden md:table-cell">
                       <div>{c ? clientsById.get(c.client_id)?.name : ''}</div>
                       {c && (
@@ -215,10 +226,10 @@ export function MonthlyPage() {
                     <TD>
                       <MonthlyStatusBadge status={m.status} />
                     </TD>
-                    <TD className="hidden lg:table-cell tabular">{formatDate(m.start_date)}</TD>
+                    <TD className="hidden xl:table-cell tabular">{formatDate(m.start_date)}</TD>
                     <TD className="hidden sm:table-cell tabular">{m.renewal_day}</TD>
                     <TD className="tabular">{next ? formatDate(next) : '—'}</TD>
-                    <TD className="hidden lg:table-cell tabular">{formatDate(m.end_date)}</TD>
+                    <TD className="hidden xl:table-cell tabular">{formatDate(m.end_date)}</TD>
                     <TD className="text-right">
                       <Money value={m.amount_creact} />
                     </TD>

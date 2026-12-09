@@ -9,7 +9,7 @@ const audit = {
 }
 
 export function client(id: string, name = `Cliente ${id}`): Client {
-  return { ...audit, id, name, contact_name: null, email: null, phone: null, notes: null }
+  return { ...audit, id, name, partner_id: 'p1', contact_name: null, email: null, phone: null, notes: null }
 }
 
 export function quote(id: string, p: Partial<Quote> = {}): Quote {
@@ -17,6 +17,7 @@ export function quote(id: string, p: Partial<Quote> = {}): Quote {
     ...audit,
     id,
     code: `PRV-2026-${id}`,
+    partner_id: 'p1',
     client_id: 'c1',
     title: `Preventivo ${id}`,
     description: null,
@@ -34,6 +35,7 @@ export function contract(id: string, p: Partial<Contract> = {}): Contract {
     ...audit,
     id,
     code: `CTR-2026-${id}`,
+    partner_id: 'p1',
     client_id: 'c1',
     quote_id: null,
     title: `Contratto ${id}`,
@@ -67,6 +69,7 @@ export function monthly(id: string, p: Partial<MonthlyItem> = {}): MonthlyItem {
 
 export function emptyDataset(): Dataset {
   return {
+    partners: [{ id: 'p1', name: 'Creact', is_default: true }],
     clients: [],
     quotes: [],
     contracts: [],

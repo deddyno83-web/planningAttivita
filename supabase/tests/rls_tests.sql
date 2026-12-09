@@ -14,6 +14,7 @@ insert into auth.users (id, email, email_confirmed_at, raw_app_meta_data) values
   -- stessa email dell'admin ma via provider email: non deve valere come admin
   ('00000000-0000-0000-0000-0000000000ff', 'ADMIN@example.com',    now(), '{"provider":"email"}');
 
+insert into public.partners (name, is_default) values ('Creact', true);
 insert into public.app_users (email, role, display_name) values
   ('admin@example.com', 'admin', 'Amministratore'),
   ('creact@example.com', 'creact', 'Creact');
@@ -567,5 +568,135 @@ set role authenticated;
 do $$ declare n int; begin
   select count(*) into n from public.monthly_payments;
   if n <> 0 then perform tests.fail('estraneo legge le rate'); end if;
+end $$;
+reset role;
+
+-- =====================================================================
+-- Collaboratori: ognuno vede solo i propri record, "solo mio" solo admin
+-- =====================================================================
+insert into public.partners (id, name) values ('00000000-0000-0000-0000-0000000000b0', 'Beta');
+insert into auth.users (id, email, email_confirmed_at, raw_app_meta_data) values
+  ('00000000-0000-0000-0000-00000000000b', 'beta@example.com', now(), '{"provider":"google"}');
+insert into public.app_users (email, role, display_name, partner_id) values
+  ('beta@example.com', 'creact', 'Beta', '00000000-0000-0000-0000-0000000000b0');
+
+select tests.act_as('00000000-0000-0000-0000-00000000000a') \gset
+set role authenticated;
+do $$
+declare c_mine uuid; q_mine uuid; c_beta uuid; q_beta uuid; k_beta uuid; q_def uuid;
+begin
+  insert into public.clients (name, partner_id) values ('Solo mio', null) returning id into c_mine;
+  insert into public.quotes (client_id, title, status, partner_id) values (c_mine, 'Privato', 'accettato', null)
+    returning id into q_mine;
+  insert into public.notes (quote_id, body) values (q_mine, 'nota privata');
+  insert into public.clients (name, partner_id) values ('Cliente Beta', '00000000-0000-0000-0000-0000000000b0')
+    returning id into c_beta;
+  insert into public.quotes (client_id, title, partner_id) values (c_beta, 'Lavoro Beta', '00000000-0000-0000-0000-0000000000b0')
+    returning id into q_beta;
+  insert into public.contracts (client_id, title, partner_id) values (c_beta, 'Contratto Beta', '00000000-0000-0000-0000-0000000000b0')
+    returning id into k_beta;
+  insert into public.monthly_items (contract_id, description, start_date, renewal_day) values (k_beta, 'Canone Beta', '2026-01-01', 1);
+  insert into public.notes (contract_id, body) values (k_beta, 'nota beta');
+  -- senza indicarlo il collaboratore è quello predefinito
+  insert into public.quotes (client_id, title) values ((select v from tests.ids where k='client'), 'Predefinito') returning id into q_def;
+  if (select partner_id from public.quotes where id = q_def) is distinct from public.default_partner_id() then
+    perform tests.fail('collaboratore predefinito non applicato');
+  end if;
+  insert into tests.ids values ('c_mine', c_mine), ('q_mine', q_mine), ('c_beta', c_beta), ('q_beta', q_beta), ('k_beta', k_beta);
+  -- gestione utenti
+  perform public.admin_save_user('Nuovo@Example.com', 'Nuovo', '00000000-0000-0000-0000-0000000000b0');
+  if not exists (select 1 from public.admin_list_users() where email = 'nuovo@example.com' and role = 'creact') then
+    perform tests.fail('admin non aggiunge utente');
+  end if;
+  perform public.admin_remove_user('nuovo@example.com');
+  begin
+    perform public.admin_save_user('admin@example.com', 'X', '00000000-0000-0000-0000-0000000000b0');
+    perform tests.fail('admin cambia il proprio ruolo');
+  exception when insufficient_privilege then null; end;
+  begin
+    perform public.admin_remove_user('admin@example.com');
+    perform tests.fail('admin rimosso');
+  exception when insufficient_privilege then null; end;
+  if public.admin_save_partner(null, 'Gamma') is null then perform tests.fail('collaboratore non creato'); end if;
+end $$;
+reset role;
+
+-- Creact non vede "solo mio" né i record di Beta
+select tests.act_as('00000000-0000-0000-0000-00000000000c') \gset
+set role authenticated;
+do $$
+declare n int; nv uuid;
+begin
+  if exists (select 1 from public.clients where id in ((select v from tests.ids where k='c_mine'), (select v from tests.ids where k='c_beta')))
+    then perform tests.fail('creact vede clienti altrui'); end if;
+  if exists (select 1 from public.quotes where partner_id is distinct from public.default_partner_id())
+    then perform tests.fail('creact vede preventivi altrui'); end if;
+  if exists (select 1 from public.contracts where partner_id is distinct from public.default_partner_id())
+    then perform tests.fail('creact vede contratti altrui'); end if;
+  if exists (select 1 from public.monthly_items where description = 'Canone Beta') then perform tests.fail('creact vede mensili altrui'); end if;
+  if exists (select 1 from public.notes where body in ('nota privata', 'nota beta')) then perform tests.fail('creact vede note altrui'); end if;
+  if exists (select 1 from public.activity_log where entity_id = (select v from tests.ids where k='q_mine'))
+    then perform tests.fail('creact vede cronologia altrui'); end if;
+  if exists (select 1 from public.partners where name <> 'Creact') then perform tests.fail('creact vede altri collaboratori'); end if;
+  if exists (select 1 from public.list_members() where display_name = 'Beta') then perform tests.fail('creact vede utenti di Beta'); end if;
+  if exists (select 1 from public.admin_list_users()) then perform tests.fail('creact legge elenco utenti'); end if;
+  if public.storage_parent_visible('quote/' || (select v from tests.ids where k='q_mine') || '/x.pdf')
+    then perform tests.fail('creact vede allegati privati'); end if;
+  -- non usa né collega record altrui
+  begin
+    perform public.convert_quote_to_contract((select v from tests.ids where k='q_mine'));
+    perform tests.fail('creact converte preventivo privato');
+  exception when no_data_found then null; end;
+  begin
+    perform public.duplicate_quote((select v from tests.ids where k='q_mine'));
+    perform tests.fail('creact duplica preventivo privato');
+  exception when no_data_found then null; end;
+  begin
+    insert into public.quotes (client_id, title) values ((select v from tests.ids where k='c_mine'), 'furbo');
+    perform tests.fail('creact usa cliente privato');
+  exception when insufficient_privilege then null; end;
+  begin
+    insert into public.monthly_items (contract_id, description, start_date, renewal_day)
+      values ((select v from tests.ids where k='k_beta'), 'furbo', '2026-01-01', 1);
+    perform tests.fail('creact aggiunge mensile a contratto altrui');
+  exception when insufficient_privilege then null; end;
+  begin
+    insert into public.notes (quote_id, body) values ((select v from tests.ids where k='q_mine'), 'furbo');
+    perform tests.fail('creact aggiunge nota a preventivo privato');
+  exception when insufficient_privilege then null; end;
+  update public.quotes set title = 'x' where id = (select v from tests.ids where k='q_mine');
+  get diagnostics n = row_count;
+  if n <> 0 then perform tests.fail('creact modifica preventivo privato'); end if;
+  -- il collaboratore non si sceglie e non si cambia
+  insert into public.clients (name, partner_id) values ('Nuovo di Creact', null) returning id into nv;
+  if (select partner_id from public.clients where id = nv) is distinct from public.default_partner_id() then
+    perform tests.fail('creact crea record fuori dal proprio collaboratore');
+  end if;
+  update public.clients set partner_id = null where id = nv;
+  if (select partner_id from public.clients where id = nv) is null then perform tests.fail('creact rende privato un record'); end if;
+  begin
+    perform public.admin_save_user('x@example.com', 'X', public.default_partner_id());
+    perform tests.fail('creact aggiunge utenti');
+  exception when insufficient_privilege then null; end;
+  begin
+    perform public.admin_save_partner(null, 'Furbo');
+    perform tests.fail('creact crea collaboratori');
+  exception when insufficient_privilege then null; end;
+end $$;
+reset role;
+
+-- Beta vede solo i suoi record
+select tests.act_as('00000000-0000-0000-0000-00000000000b') \gset
+set role authenticated;
+do $$
+begin
+  if exists (select 1 from public.quotes where partner_id is distinct from '00000000-0000-0000-0000-0000000000b0')
+    then perform tests.fail('beta vede preventivi altrui'); end if;
+  if not exists (select 1 from public.quotes where id = (select v from tests.ids where k='q_beta')) then perform tests.fail('beta non vede il suo preventivo'); end if;
+  if not exists (select 1 from public.monthly_items where description = 'Canone Beta') then perform tests.fail('beta non vede la sua voce'); end if;
+  if not exists (select 1 from public.notes where body = 'nota beta') then perform tests.fail('beta non vede la sua nota'); end if;
+  if (select count(*) from public.clients) <> 1 then perform tests.fail('beta vede clienti altrui'); end if;
+  if exists (select 1 from public.quote_private) or exists (select 1 from public.contract_private)
+     or exists (select 1 from public.monthly_private) then perform tests.fail('beta legge importi personali'); end if;
 end $$;
 reset role;

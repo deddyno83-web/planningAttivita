@@ -3,6 +3,7 @@ import { ConflictError } from './errors'
 import { toNumberOrNull } from './money'
 import type {
   ActivityEntry,
+  AppUser,
   Attachment,
   Client,
   Contract,
@@ -14,6 +15,7 @@ import type {
   MonthlyPrivate,
   Note,
   ParentRef,
+  Partner,
   Quote,
   QuotePrivate,
   Role,
@@ -53,13 +55,15 @@ function normalize<T>(row: T): T {
  * (e il database comunque le negherebbe).
  */
 export async function loadDataset(role: Role): Promise<Dataset> {
-  const [clients, quotes, contracts, monthly] = await Promise.all([
+  const [partners, clients, quotes, contracts, monthly] = await Promise.all([
+    supabase.from('partners').select('id, name, is_default').order('name'),
     supabase.from('clients').select('*').order('name'),
     supabase.from('quotes').select('*').order('created_at', { ascending: false }),
     supabase.from('contracts').select('*').order('created_at', { ascending: false }),
     supabase.from('monthly_items').select('*').order('start_date'),
   ])
   const ds: Dataset = {
+    partners: must(partners) as Partner[],
     clients: must(clients) as Client[],
     quotes: (must(quotes) as Quote[]).map(normalize),
     contracts: (must(contracts) as Contract[]).map(normalize),
@@ -372,5 +376,40 @@ export async function getAdminSetting(key: string): Promise<string | null> {
 
 export async function setAdminSetting(key: string, value: string): Promise<void> {
   const { error } = await supabase.from('admin_settings').upsert({ key, value, updated_at: new Date().toISOString() })
+  if (error) throw error
+}
+
+/* ------------------------------------------------------------------ */
+/* Collaboratori e utenti (solo admin)                                 */
+/* ------------------------------------------------------------------ */
+
+export async function adminListUsers(): Promise<AppUser[]> {
+  const { data, error } = await supabase.rpc('admin_list_users')
+  if (error) throw error
+  return (data ?? []) as AppUser[]
+}
+
+export async function adminSaveUser(email: string, displayName: string, partnerId: string): Promise<void> {
+  const { error } = await supabase.rpc('admin_save_user', {
+    p_email: email,
+    p_display_name: displayName,
+    p_partner_id: partnerId,
+  })
+  if (error) throw error
+}
+
+export async function adminRemoveUser(email: string): Promise<void> {
+  const { error } = await supabase.rpc('admin_remove_user', { p_email: email })
+  if (error) throw error
+}
+
+export async function adminSavePartner(id: string | null, name: string): Promise<string> {
+  const { data, error } = await supabase.rpc('admin_save_partner', { p_id: id, p_name: name })
+  if (error) throw error
+  return data as string
+}
+
+export async function adminDeletePartner(id: string): Promise<void> {
+  const { error } = await supabase.rpc('admin_delete_partner', { p_id: id })
   if (error) throw error
 }

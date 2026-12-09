@@ -13,6 +13,7 @@ import { Button } from './ui/button'
 import { Input, NativeSelect, Textarea } from './ui/input'
 import { DateInput } from './DateInput'
 import { AmountInput, amountState, ConflictBanner, Field, PrivateBadge, type AmountState } from './common'
+import { amountWho, PartnerSelect, useMainPartnerName } from './Partners'
 
 /* ------------------------------------------------------------------ */
 /* Struttura comune                                                    */
@@ -140,6 +141,33 @@ function useBaseVersion(open: boolean, current: { version: number } | undefined,
   return { base, stale }
 }
 
+/** Collaboratore scelto nel modulo (solo admin): '' = solo mio. */
+function usePartnerField() {
+  const { isAdmin } = useSession()
+  const { data } = useData()
+  const main = useMainPartnerName()
+  const defaultId = data?.partners.find((p) => p.is_default)?.id ?? ''
+  const [partner, setPartner] = useState('')
+  const reset = (current: { partner_id: string | null } | undefined) => setPartner(current ? (current.partner_id ?? '') : defaultId)
+  const values = isAdmin ? { partner_id: partner || null } : {}
+  /** Nome per le etichette degli importi. */
+  const who = isAdmin ? amountWho(data?.partners, partner || null) : main
+  return { isAdmin, partner, setPartner, reset, values, who }
+}
+
+function PartnerField({ id, pf, hint }: { id: string; pf: ReturnType<typeof usePartnerField>; hint?: string }) {
+  if (!pf.isAdmin) return null
+  return (
+    <Field
+      label="Condiviso con"
+      htmlFor={id}
+      hint={hint ?? (pf.partner ? 'Il collaboratore e i suoi utenti lo vedono e lo modificano.' : 'Visibile solo a te: non compare a nessun collaboratore.')}
+    >
+      <PartnerSelect id={id} value={pf.partner} onChange={pf.setPartner} />
+    </Field>
+  )
+}
+
 /* ------------------------------------------------------------------ */
 /* Cliente                                                             */
 /* ------------------------------------------------------------------ */
@@ -160,10 +188,12 @@ export function ClientFormDialog({
   const current = client ? data?.clients.find((c) => c.id === client.id) : undefined
   const { base, stale } = useBaseVersion(open, current, resetKey)
   const [f, setF] = useState({ name: '', contact_name: '', email: '', phone: '', notes: '' })
+  const pf = usePartnerField()
 
   useEffect(() => {
     if (!open) return
     const c = current
+    pf.reset(c)
     setF({
       name: c?.name ?? '',
       contact_name: c?.contact_name ?? '',
@@ -192,6 +222,7 @@ export function ClientFormDialog({
           email: nn(f.email),
           phone: nn(f.phone),
           notes: nn(f.notes),
+          ...pf.values,
         }
         if (client && base !== undefined) {
           await updateRow('clients', client.id, base, values)
@@ -230,6 +261,11 @@ export function ClientFormDialog({
       <Field label="Note" htmlFor="cl-notes">
         <Textarea id="cl-notes" value={f.notes} maxLength={5000} onChange={(e) => setF({ ...f, notes: e.target.value })} />
       </Field>
+      <PartnerField
+        id="cl-partner"
+        pf={pf}
+        hint={pf.partner ? undefined : 'Visibile solo a te. Se poi crei per questo cliente un preventivo condiviso, il collaboratore vedrà anche il nome del cliente.'}
+      />
     </FormDialog>
   )
 }
@@ -317,10 +353,17 @@ export function QuoteFormDialog({
   const [monthlyCreact, setMonthlyCreact] = useState<AmountState>(amountState(null))
   const [amountMine, setAmountMine] = useState<AmountState>(amountState(null))
   const [monthlyMine, setMonthlyMine] = useState<AmountState>(amountState(null))
+  const pf = usePartnerField()
 
   useEffect(() => {
     if (!open) return
     const q = current
+    if (q) pf.reset(q)
+    else {
+      const c = data?.clients.find((x) => x.id === defaultClientId)
+      if (c) pf.setPartner(c.partner_id ?? '')
+      else pf.reset(undefined)
+    }
     setF({
       client_id: q?.client_id ?? defaultClientId ?? '',
       title: q?.title ?? '',
@@ -359,6 +402,7 @@ export function QuoteFormDialog({
           monthly_terms: nn(f.monthly_terms),
           amount_creact: amountCreact.value,
           proposed_monthly_creact: monthlyCreact.value,
+          ...pf.values,
         }
         const priv = { amount_mine: amountMine.value ?? null, proposed_monthly_mine: monthlyMine.value ?? null }
         let id: string
@@ -386,7 +430,16 @@ export function QuoteFormDialog({
     >
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Cliente" htmlFor="q-client" required>
-          <ClientSelect id="q-client" value={f.client_id} onChange={(v) => setF({ ...f, client_id: v })} allowCreate />
+          <ClientSelect
+            id="q-client"
+            value={f.client_id}
+            onChange={(v) => {
+              setF({ ...f, client_id: v })
+              const c = data?.clients.find((x) => x.id === v)
+              if (!quote && c) pf.setPartner(c.partner_id ?? '')
+            }}
+            allowCreate
+          />
         </Field>
         <Field label="Stato" htmlFor="q-status">
           <NativeSelect id="q-status" value={f.status} onChange={(e) => setF({ ...f, status: e.target.value as QuoteStatus })}>
@@ -401,8 +454,9 @@ export function QuoteFormDialog({
       <Field label="Titolo" htmlFor="q-title" required>
         <Input id="q-title" value={f.title} maxLength={200} onChange={(e) => setF({ ...f, title: e.target.value })} />
       </Field>
+      <PartnerField id="q-partner" pf={pf} />
       <div className="grid gap-4 sm:grid-cols-2">
-        <AmountInput id="q-amount-creact" label="Importo preventivato Creact" state={amountCreact} onChange={setAmountCreact} />
+        <AmountInput id="q-amount-creact" label={`Importo preventivato ${pf.who}`} state={amountCreact} onChange={setAmountCreact} />
         {isAdmin && (
           <AmountInput id="q-amount-mine" label="Importo preventivato mio" state={amountMine} onChange={setAmountMine} isPrivate />
         )}
@@ -427,7 +481,7 @@ export function QuoteFormDialog({
           />
         </Field>
         <div className="grid gap-4 sm:grid-cols-2">
-          <AmountInput id="q-monthly-creact" label="Canone mensile proposto Creact" state={monthlyCreact} onChange={setMonthlyCreact} />
+          <AmountInput id="q-monthly-creact" label={`Canone mensile proposto ${pf.who}`} state={monthlyCreact} onChange={setMonthlyCreact} />
           {isAdmin && (
             <AmountInput id="q-monthly-mine" label="Canone mensile proposto mio" state={monthlyMine} onChange={setMonthlyMine} isPrivate />
           )}
@@ -477,10 +531,17 @@ export function ContractFormDialog({
   const [agreedMine, setAgreedMine] = useState(amountState(null))
   const [finalMine, setFinalMine] = useState(amountState(null))
   const [paid, setPaid] = useState({ paid: false, on: '' })
+  const pf = usePartnerField()
 
   useEffect(() => {
     if (!open) return
     const c = current
+    if (c) pf.reset(c)
+    else {
+      const cl = data?.clients.find((x) => x.id === defaultClientId)
+      if (cl) pf.setPartner(cl.partner_id ?? '')
+      else pf.reset(undefined)
+    }
     setF({
       client_id: c?.client_id ?? defaultClientId ?? '',
       title: c?.title ?? '',
@@ -532,6 +593,7 @@ export function ContractFormDialog({
           terms: nn(f.terms),
           agreed_creact: agreedCreact.value,
           final_creact: finalCreact.value,
+          ...pf.values,
         }
         const priv = {
           agreed_mine: agreedMine.value ?? null,
@@ -574,7 +636,11 @@ export function ContractFormDialog({
           <ClientSelect
             id="c-client"
             value={f.client_id}
-            onChange={(v) => setF({ ...f, client_id: v })}
+            onChange={(v) => {
+              setF({ ...f, client_id: v })
+              const cl = data?.clients.find((x) => x.id === v)
+              if (!contract && cl) pf.setPartner(cl.partner_id ?? '')
+            }}
             disabled={!!contract?.quote_id}
             allowCreate
           />
@@ -596,6 +662,7 @@ export function ContractFormDialog({
       <Field label="Titolo" htmlFor="c-title" required>
         <Input id="c-title" value={f.title} maxLength={200} onChange={(e) => setF({ ...f, title: e.target.value })} />
       </Field>
+      <PartnerField id="c-partner" pf={pf} />
       <div className="grid gap-4 sm:grid-cols-3">
         <Field label="Data accettazione" htmlFor="c-accepted">
           <DateInput id="c-accepted" className="sm:w-full" value={f.accepted_on} onChange={(v) => setF({ ...f, accepted_on: v })} />
@@ -608,10 +675,10 @@ export function ContractFormDialog({
         </Field>
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
-        <AmountInput id="c-agreed-creact" label="Importo concordato Creact" state={agreedCreact} onChange={setAgreedCreact} />
+        <AmountInput id="c-agreed-creact" label={`Importo concordato ${pf.who}`} state={agreedCreact} onChange={setAgreedCreact} />
         <AmountInput
           id="c-final-creact"
-          label="Importo finale Creact"
+          label={`Importo finale ${pf.who}`}
           state={finalCreact}
           onChange={setFinalCreact}
           hint="Facoltativo: se vuoto vale l’importo concordato."
@@ -640,7 +707,7 @@ export function ContractFormDialog({
               checked={paid.paid}
               onChange={(e) => setPaid({ paid: e.target.checked, on: e.target.checked ? paid.on || todayIso() : '' })}
             />
-            Saldato a me da Creact <PrivateBadge />
+            {pf.partner ? `Saldato a me da ${pf.who}` : 'Incassato'} <PrivateBadge />
           </label>
           {paid.paid && (
             <Field label="Data del saldo" htmlFor="c-paid-on">
@@ -695,6 +762,9 @@ export function MonthlyFormDialog({
   })
   const [amountCreact, setAmountCreact] = useState(amountState(null))
   const [amountMine, setAmountMine] = useState(amountState(null))
+  const mainName = useMainPartnerName()
+  const monthlyContract = data?.contracts.find((c) => c.id === f.contract_id)
+  const monthlyWho = isAdmin && monthlyContract ? amountWho(data?.partners, monthlyContract.partner_id) : mainName
 
   useEffect(() => {
     if (!open) return
@@ -826,7 +896,7 @@ export function MonthlyFormDialog({
         >
           <DateInput id="m-end" className="sm:w-full" value={f.end_date} onChange={(v) => setF({ ...f, end_date: v })} />
         </Field>
-        <AmountInput id="m-creact" label="Importo mensile Creact" state={amountCreact} onChange={setAmountCreact} />
+        <AmountInput id="m-creact" label={`Importo mensile ${monthlyWho}`} state={amountCreact} onChange={setAmountCreact} />
         {isAdmin && <AmountInput id="m-mine" label="Importo mensile mio" state={amountMine} onChange={setAmountMine} isPrivate />}
       </div>
       <Field label="Note" htmlFor="m-notes">

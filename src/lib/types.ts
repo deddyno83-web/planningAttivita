@@ -17,7 +17,17 @@ interface Audited {
   updated_by: string | null
 }
 
-export interface Client extends Audited {
+/** Collaboratore con cui lavoro (es. Creact). */
+export interface Partner {
+  id: string
+  name: string
+  is_default: boolean
+}
+
+/** null = "solo mio": visibile solo all'admin. */
+type Owned = { partner_id: string | null }
+
+export interface Client extends Audited, Owned {
   id: string
   name: string
   contact_name: string | null
@@ -26,7 +36,7 @@ export interface Client extends Audited {
   notes: string | null
 }
 
-export interface Quote extends Audited {
+export interface Quote extends Audited, Owned {
   id: string
   code: string
   client_id: string
@@ -47,7 +57,7 @@ export interface QuotePrivate {
   updated_at: string
 }
 
-export interface Contract extends Audited {
+export interface Contract extends Audited, Owned {
   id: string
   code: string
   client_id: string
@@ -140,10 +150,23 @@ export interface Member {
   user_id: string
   display_name: string
   role: Role
+  partner_id: string | null
+}
+
+/** Utente autorizzato (gestione admin). */
+export interface AppUser {
+  email: string
+  display_name: string
+  role: Role
+  partner_id: string | null
+  created_at: string
+  last_sign_in_at: string | null
 }
 
 /** Tutti i dati caricati. I campi *_private sono vuoti per Creact (mai scaricati). */
 export interface Dataset {
+  /** Collaboratori visibili: tutti per l'admin, il proprio per gli altri. */
+  partners: Partner[]
   clients: Client[]
   quotes: Quote[]
   contracts: Contract[]

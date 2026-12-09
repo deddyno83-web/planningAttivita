@@ -158,7 +158,13 @@ Flusso: l'app chiama `signInWithOAuth` con `redirectTo` = URL dell'app (locale o
 2. Eseguilo nel **SQL Editor** di Supabase. **Non salvare** la versione compilata nel repository.
 3. I due utenti possono ora accedere con “Accedi con Google”. Qualsiasi altro account vede la pagina “Accesso non autorizzato” (o viene bloccato dall'hook) e non può leggere né modificare nulla.
 
-Per revocare: `delete from public.app_users where email = '...';` dal SQL Editor. Per cambiare ruolo: `update public.app_users set role = ... where email = ...;`. L'app non offre alcun modo di modificare ruoli.
+### Collaboratori e altri utenti (dall'app)
+
+Pagina **Utenti e collaboratori** (solo admin):
+- **Collaboratori**: aziende o persone con cui lavori (Creact è il predefinito). Ogni cliente, preventivo e contratto è condiviso con un collaboratore oppure è **Solo mio** (visibile solo all'admin). Si sceglie nel modulo con “Condiviso con”.
+- **Utenti**: aggiungi l'indirizzo Google, il nome e il collaboratore. L'utente vede e modifica solo i record del suo collaboratore (con voci mensili, note, allegati e cronologia), mai gli importi personali. Il database lo impone (RLS, storage e funzioni), non solo l'interfaccia.
+- Finché l'app Google OAuth è “in test”, aggiungi lo stesso indirizzo anche tra gli **Utenti di prova** in Google Cloud.
+- Nessuno può diventare admin o cambiare il proprio ruolo dall'app.
 
 ## 8. Avvio in locale
 

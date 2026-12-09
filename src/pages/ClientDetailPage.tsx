@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { ConfirmDialog } from '@/components/ui/alert-dialog'
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table'
+import { PartnerBadge } from '@/components/Partners'
 import {
   ContractStatusBadge,
   ErrorState,
@@ -53,7 +54,12 @@ export function ClientDetailPage() {
         <ArrowLeft className="size-4" aria-hidden="true" /> Clienti
       </Link>
       <PageHeader
-        title={client.name}
+        title={
+          <span className="flex flex-wrap items-center gap-3">
+            <span>{client.name}</span>
+            <PartnerBadge partnerId={client.partner_id} />
+          </span>
+        }
         description={`Ultima modifica: ${formatDateTime(client.updated_at)} · ${memberName(client.updated_by)}`}
         actions={
           <>

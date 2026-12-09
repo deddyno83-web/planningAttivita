@@ -78,6 +78,7 @@ export function buildExportSheets(ds: Dataset, opts: ExportOptions): ExportSheet
   const qp = (id: string) => (isAdmin ? ds.quotePrivate.get(id) : undefined)
   const cp = (id: string) => (isAdmin ? ds.contractPrivate.get(id) : undefined)
   const mp = (id: string) => (isAdmin ? ds.monthlyPrivate.get(id) : undefined)
+  const partnerName = (id: string | null) => (id === null ? 'Solo mio' : (ds.partners.find((p) => p.id === id)?.name ?? ''))
 
   const out: ExportSheet[] = []
 
@@ -107,6 +108,7 @@ export function buildExportSheets(ds: Dataset, opts: ExportOptions): ExportSheet
           { header: 'Codice', kind: 'text', width: 15 },
           { header: 'Cliente', kind: 'text', width: 28 },
           { header: 'Titolo', kind: 'text', width: 32 },
+          { header: 'Condiviso con', kind: 'text', width: 16, adminOnly: true },
           { header: 'Stato', kind: 'text', width: 12 },
           { header: 'Data creazione', kind: 'date', width: 14 },
           { header: 'Importo preventivato Creact', kind: 'euro', width: 18 },
@@ -124,6 +126,7 @@ export function buildExportSheets(ds: Dataset, opts: ExportOptions): ExportSheet
           q.code,
           clientName(q.client_id),
           q.title,
+          partnerName(q.partner_id),
           QUOTE_STATUS[q.status],
           q.created_at,
           q.amount_creact,
@@ -151,6 +154,7 @@ export function buildExportSheets(ds: Dataset, opts: ExportOptions): ExportSheet
           { header: 'Cliente', kind: 'text', width: 28 },
           { header: 'Preventivo di origine', kind: 'text', width: 15 },
           { header: 'Titolo', kind: 'text', width: 32 },
+          { header: 'Condiviso con', kind: 'text', width: 16, adminOnly: true },
           { header: 'Stato', kind: 'text', width: 12 },
           { header: 'Data accettazione', kind: 'date', width: 14 },
           { header: 'Data inizio', kind: 'date', width: 12 },
@@ -169,6 +173,7 @@ export function buildExportSheets(ds: Dataset, opts: ExportOptions): ExportSheet
           clientName(c.client_id),
           c.quote_id ? (quoteById.get(c.quote_id)?.code ?? '') : '',
           c.title,
+          partnerName(c.partner_id),
           CONTRACT_STATUS[c.status],
           c.accepted_on,
           c.start_date,

@@ -10,6 +10,7 @@ import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table'
 import { ContractStatusBadge, EmptyState, ErrorState, LoadingState, Money, PageHeader, TotalLine } from '@/components/common'
 import { FilterBar, PeriodFilter, SearchFilter, SelectFilter } from '@/components/filters'
 import { ContractFormDialog } from '@/components/forms'
+import { PartnerBadge, PartnerFilter, matchesPartner, usePartnerColumnName } from '@/components/Partners'
 import { CONTRACT_STATUS } from '@/lib/labels'
 import { Badge } from '@/components/ui/badge'
 import { formatDate } from '@/lib/format'
@@ -32,6 +33,7 @@ export function ContractsPage() {
     status: params.get('stato') ?? '',
     from: params.get('dal') ?? '',
     to: params.get('al') ?? '',
+    partner: params.get('con') ?? '',
   }
   const set = (patch: Record<string, string>) => {
     const next = new URLSearchParams(params)
@@ -45,12 +47,14 @@ export function ContractsPage() {
     if (!data) return []
     return data.contracts.filter(
       (c) =>
+        matchesPartner(f.partner, c.partner_id) &&
         (!f.client || c.client_id === f.client) &&
         (!f.status || c.status === f.status) &&
         inPeriod(contractDate(c), { from: f.from || null, to: f.to || null }) &&
         matches(f.q, c.code, c.title, clientsById.get(c.client_id)?.name, c.quote_id ? quotesById.get(c.quote_id)?.code : ''),
     )
-  }, [data, f.client, f.status, f.from, f.to, f.q, clientsById, quotesById])
+  }, [data, f.client, f.status, f.from, f.to, f.q, f.partner, clientsById, quotesById])
+  const who = usePartnerColumnName(f.partner)
   const active = Object.values(f).some(Boolean)
   const cp = (id: string) => data?.contractPrivate.get(id)
 
@@ -86,6 +90,7 @@ export function ContractsPage() {
         <SearchFilter value={f.q} onChange={(v) => set({ q: v })} placeholder="Codice, titolo, cliente, preventivo…" />
         <SelectFilter id="f-client" label="Cliente" value={f.client} onChange={(v) => set({ cliente: v })} options={(data?.clients ?? []).map((c) => [c.id, c.name])} />
         <SelectFilter id="f-status" label="Stato" value={f.status} onChange={(v) => set({ stato: v })} options={Object.entries(CONTRACT_STATUS)} />
+        <PartnerFilter value={f.partner} onChange={(v) => set({ con: v })} />
         <PeriodFilter dateLabel="data di accettazione" from={f.from} to={f.to} onChange={(a, b) => set({ dal: a, al: b })} />
       </FilterBar>
 
@@ -108,8 +113,8 @@ export function ContractsPage() {
                 <TH className="hidden md:table-cell">Cliente</TH>
                 <TH>Stato</TH>
                 <TH className="hidden lg:table-cell">Accettato il</TH>
-                <TH className="text-right">Concordato Creact</TH>
-                <TH className="hidden sm:table-cell text-right">Finale Creact</TH>
+                <TH className="text-right">Concordato {who}</TH>
+                <TH className="hidden sm:table-cell text-right">Finale {who}</TH>
                 {isAdmin && <TH className="text-right">Concordato mio</TH>}
                 {isAdmin && <TH className="hidden sm:table-cell text-right">Finale mio</TH>}
               </tr>
@@ -122,7 +127,9 @@ export function ContractsPage() {
                       {c.code}
                     </Link>
                   </TD>
-                  <TD>{c.title}</TD>
+                  <TD>
+                    {c.title} <PartnerBadge partnerId={c.partner_id} hideDefault />
+                  </TD>
                   <TD className="hidden md:table-cell">{clientsById.get(c.client_id)?.name}</TD>
                   <TD>
                     <ContractStatusBadge status={c.status} />
@@ -155,8 +162,8 @@ export function ContractsPage() {
           </Table>
           <div className="flex flex-col gap-1 border-t bg-muted/40 px-4 py-3 text-sm sm:flex-row sm:flex-wrap sm:gap-6">
             <span className="font-medium">{rows.length} contratti in elenco</span>
-            <TotalLine label="Concordato Creact" sum={sumAmounts(rows.map((c) => c.agreed_creact))} />
-            <TotalLine label="Finale Creact" sum={sumAmounts(rows.map((c) => c.final_creact))} />
+            <TotalLine label={`Concordato ${who}`} sum={sumAmounts(rows.map((c) => c.agreed_creact))} />
+            <TotalLine label={`Finale ${who}`} sum={sumAmounts(rows.map((c) => c.final_creact))} />
             {isAdmin && <TotalLine label="Concordato mio" sum={sumAmounts(rows.map((c) => cp(c.id)?.agreed_mine ?? null))} />}
             {isAdmin && <TotalLine label="Finale mio" sum={sumAmounts(rows.map((c) => cp(c.id)?.final_mine ?? null))} />}
             <span className="text-xs text-muted-foreground sm:basis-full">

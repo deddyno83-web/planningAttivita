@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { ConfirmDialog } from '@/components/ui/alert-dialog'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { PartnerBadge, whoFor } from '@/components/Partners'
 import { ErrorState, LoadingState, Money, PageHeader, PrivateBadge, QuoteStatusBadge } from '@/components/common'
 import { QuoteFormDialog } from '@/components/forms'
 import { ActivityPanel, AttachmentsPanel, NotesPanel } from '@/components/RecordPanels'
@@ -45,6 +46,7 @@ export function QuoteDetailPage() {
   if (!data || !quote) return <NotFoundPage />
 
   const client = data.clients.find((c) => c.id === quote.client_id)
+  const who = whoFor(data.partners, isAdmin, quote.partner_id)
   const contract = data.contracts.find((c) => c.quote_id === quote.id)
   const priv = data.quotePrivate.get(quote.id)
   const canConvert = quote.status === 'accettato' && !contract
@@ -71,6 +73,7 @@ export function QuoteDetailPage() {
           <span className="flex flex-wrap items-center gap-3">
             <span>{quote.title}</span>
             <QuoteStatusBadge status={quote.status} />
+            <PartnerBadge partnerId={quote.partner_id} />
           </span>
         }
         description={
@@ -178,7 +181,7 @@ export function QuoteDetailPage() {
         <div className="space-y-6">
           <Card>
             <CardHeader>
-              <CardTitle>Importi Creact</CardTitle>
+              <CardTitle>Importi {who}</CardTitle>
             </CardHeader>
             <CardContent>
               <dl className="grid gap-3">
@@ -206,7 +209,7 @@ export function QuoteDetailPage() {
                     <Money value={priv?.proposed_monthly_mine ?? null} />
                   </Detail>
                 </dl>
-                <p className="mt-3 text-xs text-muted-foreground">Visibili solo a te. Valori indipendenti da quelli Creact.</p>
+                <p className="mt-3 text-xs text-muted-foreground">Visibili solo a te. Valori indipendenti da quelli {who}.</p>
               </CardContent>
             </Card>
           )}

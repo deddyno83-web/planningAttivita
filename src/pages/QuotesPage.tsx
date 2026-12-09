@@ -10,6 +10,7 @@ import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table'
 import { EmptyState, ErrorState, LoadingState, Money, PageHeader, QuoteStatusBadge, TotalLine } from '@/components/common'
 import { FilterBar, PeriodFilter, SearchFilter, SelectFilter } from '@/components/filters'
 import { QuoteFormDialog } from '@/components/forms'
+import { PartnerBadge, PartnerFilter, matchesPartner, usePartnerColumnName } from '@/components/Partners'
 import { QUOTE_STATUS } from '@/lib/labels'
 import { formatDate } from '@/lib/format'
 import { inPeriod, quoteDate } from '@/lib/metrics'
@@ -31,6 +32,7 @@ export function QuotesPage() {
     status: params.get('stato') ?? '',
     from: params.get('dal') ?? '',
     to: params.get('al') ?? '',
+    partner: params.get('con') ?? '',
   }
   const set = (patch: Record<string, string>) => {
     const next = new URLSearchParams(params)
@@ -45,12 +47,14 @@ export function QuotesPage() {
     if (!data) return []
     return data.quotes.filter(
       (q) =>
+        matchesPartner(f.partner, q.partner_id) &&
         (!f.client || q.client_id === f.client) &&
         (!f.status || q.status === f.status) &&
         inPeriod(quoteDate(q), { from: f.from || null, to: f.to || null }) &&
         matches(f.q, q.code, q.title, clientsById.get(q.client_id)?.name),
     )
-  }, [data, f.client, f.status, f.from, f.to, f.q, clientsById])
+  }, [data, f.client, f.status, f.from, f.to, f.q, f.partner, clientsById])
+  const who = usePartnerColumnName(f.partner)
 
   const active = Object.values(f).some(Boolean)
   const totalCreact = sumAmounts(rows.map((q) => q.amount_creact))
@@ -104,6 +108,7 @@ export function QuotesPage() {
           options={(data?.clients ?? []).map((c) => [c.id, c.name])}
         />
         <SelectFilter id="f-status" label="Stato" value={f.status} onChange={(v) => set({ stato: v })} options={Object.entries(QUOTE_STATUS)} />
+        <PartnerFilter value={f.partner} onChange={(v) => set({ con: v })} />
         <PeriodFilter dateLabel="data di creazione" from={f.from} to={f.to} onChange={(a, b) => set({ dal: a, al: b })} />
       </FilterBar>
 
@@ -126,7 +131,7 @@ export function QuotesPage() {
                 <TH className="hidden md:table-cell">Cliente</TH>
                 <TH>Stato</TH>
                 <TH className="hidden lg:table-cell">Creato il</TH>
-                <TH className="text-right">Preventivato Creact</TH>
+                <TH className="text-right">Preventivato {who}</TH>
                 {isAdmin && <TH className="text-right">Preventivato mio</TH>}
                 <TH className="hidden md:table-cell">Contratto</TH>
               </tr>
@@ -139,7 +144,9 @@ export function QuotesPage() {
                       {q.code}
                     </Link>
                   </TD>
-                  <TD>{q.title}</TD>
+                  <TD>
+                    {q.title} <PartnerBadge partnerId={q.partner_id} hideDefault />
+                  </TD>
                   <TD className="hidden md:table-cell">{clientsById.get(q.client_id)?.name}</TD>
                   <TD>
                     <QuoteStatusBadge status={q.status} />
@@ -168,7 +175,7 @@ export function QuotesPage() {
           </Table>
           <div className="flex flex-col gap-1 border-t bg-muted/40 px-4 py-3 text-sm sm:flex-row sm:flex-wrap sm:gap-6">
             <span className="font-medium">{rows.length} preventivi in elenco</span>
-            <TotalLine label="Totale preventivato Creact" sum={totalCreact} />
+            <TotalLine label={`Totale preventivato ${who}`} sum={totalCreact} />
             {totalMine && <TotalLine label="Totale preventivato mio" sum={totalMine} />}
             <span className="text-xs text-muted-foreground sm:basis-full">
               Somme dei soli importi definiti nell'elenco filtrato; i due totali sono indipendenti e non vanno sommati.

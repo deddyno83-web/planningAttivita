@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { Card } from './ui/card'
 import { Explain, Money, PrivateBadge } from './common'
 import type { AmountSum } from '@/lib/money'
+import { useKpiPartnerLabel } from './Partners'
 
 function Side({ label, sum, isPrivate }: { label: string; sum: AmountSum; isPrivate?: boolean }) {
   return (
@@ -39,6 +40,7 @@ export function KpiCard({
   explain: ReactNode
   footer?: ReactNode
 }) {
+  const partnerLabel = useKpiPartnerLabel()
   return (
     <Card className="flex flex-col gap-3 p-4">
       <div className="flex items-start justify-between gap-2">
@@ -51,7 +53,7 @@ export function KpiCard({
         </p>
       )}
       <div className={mine ? 'grid grid-cols-1 gap-2 sm:grid-cols-2' : 'grid gap-2'}>
-        <Side label="Creact" sum={creact} />
+        <Side label={partnerLabel} sum={creact} />
         {mine && <Side label="Mio" sum={mine} isPrivate />}
       </div>
       {footer}
