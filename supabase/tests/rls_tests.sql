@@ -618,6 +618,8 @@ begin
     perform tests.fail('admin rimosso');
   exception when insufficient_privilege then null; end;
   if public.admin_save_partner(null, 'Gamma') is null then perform tests.fail('collaboratore non creato'); end if;
+  insert into public.attachments (quote_id, storage_path, file_name, mime_type, size_bytes)
+    values ((select v from tests.ids where k='quote'), 'quote/' || (select v from tests.ids where k='quote') || '/doc.pdf', 'doc.pdf', 'application/pdf', 10);
 end $$;
 reset role;
 
@@ -698,5 +700,40 @@ begin
   if (select count(*) from public.clients) <> 1 then perform tests.fail('beta vede clienti altrui'); end if;
   if exists (select 1 from public.quote_private) or exists (select 1 from public.contract_private)
      or exists (select 1 from public.monthly_private) then perform tests.fail('beta legge importi personali'); end if;
+  -- niente di Creact: contratti, voci mensili, note, allegati, cronologia, collaboratori, utenti
+  if exists (select 1 from public.contracts where partner_id is distinct from '00000000-0000-0000-0000-0000000000b0')
+    then perform tests.fail('beta vede contratti di Creact'); end if;
+  if exists (select 1 from public.monthly_items m where m.description <> 'Canone Beta') then perform tests.fail('beta vede mensili di Creact'); end if;
+  if exists (select 1 from public.notes where body <> 'nota beta') then perform tests.fail('beta vede note di Creact'); end if;
+  if exists (select 1 from public.attachments) then perform tests.fail('beta vede allegati di Creact'); end if;
+  if exists (select 1 from public.activity_log a where not (a.entity_id in (
+       (select v from tests.ids where k='c_beta'), (select v from tests.ids where k='q_beta'), (select v from tests.ids where k='k_beta'))
+       or a.entity_type = 'monthly_items'))
+    then perform tests.fail('beta vede cronologia di Creact'); end if;
+  if exists (select 1 from public.partners where name <> 'Beta') then perform tests.fail('beta vede il nome di Creact'); end if;
+  if exists (select 1 from public.list_members() where role <> 'admin' and display_name <> 'Beta') then perform tests.fail('beta vede utenti di Creact'); end if;
+  if public.storage_parent_visible('quote/' || (select v from tests.ids where k='quote') || '/x.pdf')
+    then perform tests.fail('beta vede file di Creact'); end if;
+  if exists (select 1 from public.admin_list_users()) then perform tests.fail('beta legge elenco utenti'); end if;
+  begin
+    perform public.convert_quote_to_contract((select v from tests.ids where k='quote'));
+    perform tests.fail('beta converte preventivo di Creact');
+  exception when no_data_found then null; end;
+  begin
+    insert into public.quotes (client_id, title) values ((select v from tests.ids where k='client'), 'furbo');
+    perform tests.fail('beta usa cliente di Creact');
+  exception when insufficient_privilege then null; end;
+  -- ciò che crea Beta resta di Beta
+  insert into public.clients (name) values ('Cliente nuovo Beta');
+  if (select partner_id from public.clients where name = 'Cliente nuovo Beta') <> '00000000-0000-0000-0000-0000000000b0'
+    then perform tests.fail('record di beta finito sotto Creact'); end if;
+end $$;
+reset role;
+-- e Creact non vede ciò che Beta ha creato
+select tests.act_as('00000000-0000-0000-0000-00000000000c') \gset
+set role authenticated;
+do $$ begin
+  if exists (select 1 from public.clients where name in ('Cliente nuovo Beta', 'Cliente Beta')) then perform tests.fail('creact vede clienti di beta'); end if;
+  if exists (select 1 from public.monthly_items where description = 'Canone Beta') then perform tests.fail('creact vede mensili di beta'); end if;
 end $$;
 reset role;
