@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
-import { ChevronDown } from 'lucide-react'
+import { ChevronDown, Plus } from 'lucide-react'
 import { insertRow, updatePrivate, updateRow } from '@/lib/api'
 import { ConflictError, friendlyError } from '@/lib/errors'
 import { useSession } from '@/auth/AuthProvider'
@@ -65,6 +65,9 @@ function FormDialog(p: FormDialogProps) {
           className="grid gap-5"
           onSubmit={(e) => {
             e.preventDefault()
+            // Un modulo aperto dentro un altro (es. nuovo cliente dal preventivo)
+            // non deve inviare anche quello esterno tramite il portale React.
+            e.stopPropagation()
             void submit()
           }}
           noValidate
@@ -231,17 +234,49 @@ export function ClientFormDialog({
   )
 }
 
-function ClientSelect({ id, value, onChange, disabled }: { id: string; value: string; onChange: (v: string) => void; disabled?: boolean }) {
+function ClientSelect({
+  id,
+  value,
+  onChange,
+  disabled,
+  allowCreate,
+}: {
+  id: string
+  value: string
+  onChange: (v: string) => void
+  disabled?: boolean
+  /** Mostra "Nuovo cliente" per crearlo al volo e selezionarlo subito. */
+  allowCreate?: boolean
+}) {
   const { data } = useData()
-  return (
+  const [creating, setCreating] = useState(false)
+  const select = (
     <NativeSelect id={id} value={value} onChange={(e) => onChange(e.target.value)} required disabled={disabled}>
-      <option value="">Seleziona un cliente…</option>
+      <option value="">{data?.clients.length ? 'Seleziona un cliente…' : 'Nessun cliente: creane uno'}</option>
       {data?.clients.map((c) => (
         <option key={c.id} value={c.id}>
           {c.name}
         </option>
       ))}
     </NativeSelect>
+  )
+  if (!allowCreate || disabled) return select
+  return (
+    <div className="space-y-1.5">
+      {select}
+      <Button type="button" variant="link" size="sm" className="h-auto px-0" onClick={() => setCreating(true)}>
+        <Plus className="size-3.5" aria-hidden="true" />
+        Nuovo cliente
+      </Button>
+      <ClientFormDialog
+        open={creating}
+        onOpenChange={setCreating}
+        onSaved={(newId) => {
+          onChange(newId)
+          setCreating(false)
+        }}
+      />
+    </div>
   )
 }
 
@@ -351,7 +386,7 @@ export function QuoteFormDialog({
     >
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Cliente" htmlFor="q-client" required>
-          <ClientSelect id="q-client" value={f.client_id} onChange={(v) => setF({ ...f, client_id: v })} />
+          <ClientSelect id="q-client" value={f.client_id} onChange={(v) => setF({ ...f, client_id: v })} allowCreate />
         </Field>
         <Field label="Stato" htmlFor="q-status">
           <NativeSelect id="q-status" value={f.status} onChange={(e) => setF({ ...f, status: e.target.value as QuoteStatus })}>
@@ -526,7 +561,13 @@ export function ContractFormDialog({
           required
           hint={contract?.quote_id ? 'Ereditato dal preventivo di origine.' : undefined}
         >
-          <ClientSelect id="c-client" value={f.client_id} onChange={(v) => setF({ ...f, client_id: v })} disabled={!!contract?.quote_id} />
+          <ClientSelect
+            id="c-client"
+            value={f.client_id}
+            onChange={(v) => setF({ ...f, client_id: v })}
+            disabled={!!contract?.quote_id}
+            allowCreate
+          />
         </Field>
         <Field label="Stato" htmlFor="c-status">
           <NativeSelect id="c-status" value={f.status} onChange={(e) => setF({ ...f, status: e.target.value as ContractStatus })}>
