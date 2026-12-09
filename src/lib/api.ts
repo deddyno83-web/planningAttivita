@@ -316,6 +316,20 @@ export async function listActivity(entityType: SharedTable, id: string): Promise
  * Solo admin: elimina preventivo o contratto e poi i relativi file nello
  * storage (le righe di note e allegati sono rimosse in cascata dal database).
  */
+/**
+ * Eliminazione completa (solo admin): l'elemento e tutto ciò che dipende da lui,
+ * in una transazione nel database; poi i file degli allegati dallo storage.
+ */
+export async function adminDelete(kind: 'monthly' | 'contract' | 'quote' | 'client', id: string, withContract = false): Promise<void> {
+  const { data, error } = await supabase.rpc('admin_delete', { p_kind: kind, p_id: id, p_with_contract: withContract })
+  if (error) throw error
+  const paths = (data as string[] | null) ?? []
+  if (paths.length > 0) {
+    const rm = await supabase.storage.from(BUCKET).remove(paths)
+    if (rm.error) throw new Error('Eliminato, ma alcuni file non sono stati rimossi dallo storage.')
+  }
+}
+
 export async function deleteWithAttachments(p: ParentRef): Promise<void> {
   const files = await listAttachments(p)
   await deleteRow(p.kind === 'quote' ? 'quotes' : 'contracts', p.id)

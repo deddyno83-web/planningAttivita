@@ -19,7 +19,7 @@ import {
 } from '@/components/common'
 import { ClientFormDialog, ContractFormDialog, QuoteFormDialog } from '@/components/forms'
 import { ActivityPanel } from '@/components/RecordPanels'
-import { deleteRow } from '@/lib/api'
+import { adminDelete } from '@/lib/api'
 import { friendlyError } from '@/lib/errors'
 import { formatDate, formatDateTime } from '@/lib/format'
 import { nextRenewal } from '@/lib/renewals'
@@ -263,11 +263,15 @@ export function ClientDetailPage() {
         open={confirmDelete}
         onOpenChange={setConfirmDelete}
         title="Eliminare il cliente?"
-        description="L'eliminazione è possibile solo se il cliente non ha preventivi o contratti collegati. L'operazione è definitiva."
-        confirmLabel="Elimina"
+        description={
+          quotes.length + contracts.length > 0
+            ? `Verranno eliminati anche ${quotes.length} preventivi e ${contracts.length} contratti del cliente, con voci mensili, note e allegati. L'operazione è definitiva.`
+            : "L'operazione è definitiva."
+        }
+        confirmLabel="Elimina definitivamente"
         destructive
         onConfirm={() =>
-          void deleteRow('clients', client.id)
+          void adminDelete('client', client.id)
             .then(async () => {
               toast.success('Cliente eliminato')
               await reload()

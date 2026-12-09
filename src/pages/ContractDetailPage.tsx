@@ -12,7 +12,7 @@ import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table'
 import { ContractStatusBadge, ErrorState, LoadingState, Money, MonthlyStatusBadge, PageHeader, PrivateBadge } from '@/components/common'
 import { ContractFormDialog, MonthlyFormDialog } from '@/components/forms'
 import { ActivityPanel, AttachmentsPanel, NotesPanel } from '@/components/RecordPanels'
-import { deleteWithAttachments } from '@/lib/api'
+import { adminDelete } from '@/lib/api'
 import { friendlyError } from '@/lib/errors'
 import { Badge } from '@/components/ui/badge'
 import { formatDate, formatDateTime } from '@/lib/format'
@@ -30,6 +30,7 @@ export function ContractDetailPage() {
   const [editing, setEditing] = useState(false)
   const [monthlyDialog, setMonthlyDialog] = useState<{ item?: MonthlyItem } | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [monthlyToDelete, setMonthlyToDelete] = useState<MonthlyItem | null>(null)
 
   if (error) return <ErrorState message={error} onRetry={reload} />
   if (loading && !data) return <LoadingState />
@@ -67,7 +68,7 @@ export function ContractDetailPage() {
               <Pencil /> Modifica
             </Button>
             {isAdmin && (
-              <Button variant="outline" onClick={() => setConfirmDelete(true)} disabled={monthly.length > 0} title={monthly.length > 0 ? 'Elimina prima le voci mensili' : undefined}>
+              <Button variant="outline" onClick={() => setConfirmDelete(true)}>
                 <Trash2 /> Elimina
               </Button>
             )}
@@ -127,7 +128,7 @@ export function ContractDetailPage() {
             </CardHeader>
             <CardContent className="px-0">
               {monthly.length === 0 ? (
-                <p className="px-5 text-sm text-muted-foreground">Nessuna voce mensile.</p>
+                <p className="px-5 text-sm text-muted-foreground">Nessuna voce mensile: contratto una tantum.</p>
               ) : (
                 <Table>
                   <THead>
@@ -158,10 +159,15 @@ export function ContractDetailPage() {
                             <Money value={data.monthlyPrivate.get(m.id)?.monthly_mine ?? null} />
                           </TD>
                         )}
-                        <TD className="text-right">
+                        <TD className="text-right whitespace-nowrap">
                           <Button variant="ghost" size="sm" onClick={() => setMonthlyDialog({ item: m })} aria-label={`Modifica ${m.description}`}>
                             <Pencil />
                           </Button>
+                          {isAdmin && (
+                            <Button variant="ghost" size="sm" onClick={() => setMonthlyToDelete(m)} aria-label={`Elimina ${m.description}`}>
+                              <Trash2 />
+                            </Button>
+                          )}
                         </TD>
                       </TR>
                     ))}
@@ -275,14 +281,33 @@ export function ContractDetailPage() {
         defaultContractId={contract.id}
       />
       <ConfirmDialog
+        open={monthlyToDelete !== null}
+        onOpenChange={(o) => !o && setMonthlyToDelete(null)}
+        title="Eliminare la voce mensile?"
+        description={`“${monthlyToDelete?.description ?? ''}” verrà eliminata con i suoi importi. Se è una tantum e non ci sono altre voci, il contratto resta senza mensili. L'operazione è definitiva.`}
+        confirmLabel="Elimina"
+        destructive
+        onConfirm={() => {
+          const m = monthlyToDelete
+          setMonthlyToDelete(null)
+          if (!m) return
+          void adminDelete('monthly', m.id)
+            .then(async () => {
+              toast.success('Voce mensile eliminata')
+              await reload()
+            })
+            .catch((e) => toast.error(friendlyError(e)))
+        }}
+      />
+      <ConfirmDialog
         open={confirmDelete}
         onOpenChange={setConfirmDelete}
         title="Eliminare il contratto?"
-        description="Verranno eliminati anche note, allegati e importi del contratto. Il preventivo di origine resta invariato. L'operazione è definitiva: in alternativa puoi impostare lo stato “Annullato”."
+        description={`Verranno eliminati anche ${monthly.length > 0 ? `le ${monthly.length} voci mensili, ` : ''}note, allegati e importi del contratto. Il preventivo di origine resta invariato. L'operazione è definitiva.`}
         confirmLabel="Elimina definitivamente"
         destructive
         onConfirm={() =>
-          void deleteWithAttachments({ kind: 'contract', id: contract.id })
+          void adminDelete('contract', contract.id)
             .then(async () => {
               toast.success('Contratto eliminato')
               await reload()

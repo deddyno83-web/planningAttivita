@@ -11,7 +11,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ErrorState, LoadingState, Money, PageHeader, PrivateBadge, QuoteStatusBadge } from '@/components/common'
 import { QuoteFormDialog } from '@/components/forms'
 import { ActivityPanel, AttachmentsPanel, NotesPanel } from '@/components/RecordPanels'
-import { convertQuote, deleteWithAttachments, duplicateQuote } from '@/lib/api'
+import { adminDelete, convertQuote, duplicateQuote } from '@/lib/api'
 import { friendlyError } from '@/lib/errors'
 import { formatDate, formatDateTime } from '@/lib/format'
 import { NotFoundPage } from './NotFoundPage'
@@ -37,6 +37,7 @@ export function QuoteDetailPage() {
   const [editing, setEditing] = useState(false)
   const [confirm, setConfirm] = useState<null | 'convert' | 'duplicate' | 'delete'>(null)
   const [busy, setBusy] = useState(false)
+  const [withContract, setWithContract] = useState(false)
 
   if (error) return <ErrorState message={error} onRetry={reload} />
   if (loading && !data) return <LoadingState />
@@ -102,7 +103,7 @@ export function QuoteDetailPage() {
               <Copy /> Duplica
             </Button>
             {isAdmin && (
-              <Button variant="outline" disabled={busy || !!contract} onClick={() => setConfirm('delete')} title={contract ? 'Collegato a un contratto' : undefined}>
+              <Button variant="outline" disabled={busy} onClick={() => setConfirm('delete')}>
                 <Trash2 /> Elimina
               </Button>
             )}
@@ -261,19 +262,29 @@ export function QuoteDetailPage() {
         open={confirm === 'delete'}
         onOpenChange={(o) => !o && setConfirm(null)}
         title="Eliminare il preventivo?"
-        description="Verranno eliminati anche note, allegati e importi collegati. L'operazione è definitiva: in alternativa puoi impostare lo stato “Archiviato”."
+        description="Verranno eliminati anche note, allegati e importi del preventivo. L'operazione è definitiva: in alternativa puoi impostare lo stato “Archiviato”."
         confirmLabel="Elimina definitivamente"
         destructive
         onConfirm={() => {
           setConfirm(null)
           void run(async () => {
-            await deleteWithAttachments({ kind: 'quote', id: quote.id })
+            await adminDelete('quote', quote.id, withContract)
             toast.success('Preventivo eliminato')
             await reload()
             void navigate('/preventivi')
           })
         }}
-      />
+      >
+        {contract && (
+          <label className="flex items-start gap-2 rounded-lg border p-3 text-sm">
+            <input type="checkbox" className="mt-0.5 size-4" checked={withContract} onChange={(e) => setWithContract(e.target.checked)} />
+            <span>
+              Elimina anche il contratto <span className="font-mono">{contract.code}</span> nato da questo preventivo, con voci mensili, note e
+              allegati. Se non spunti, il contratto resta e perde solo il collegamento al preventivo.
+            </span>
+          </label>
+        )}
+      </ConfirmDialog>
     </>
   )
 }

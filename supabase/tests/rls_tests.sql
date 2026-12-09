@@ -459,3 +459,69 @@ begin
   perform set_config('request.jwt.claims', '', false);
   raise notice 'OK backup: solo admin e service_role';
 end $$;
+
+-- ---------------------------------------------------------------------
+-- Eliminazione completa: solo admin, con dipendenze
+-- ---------------------------------------------------------------------
+reset role;
+select tests.act_as('00000000-0000-0000-0000-00000000000a') \gset
+set role authenticated;
+do $$
+declare c uuid; q uuid; q2 uuid; k uuid; k2 uuid; m uuid; paths text[]; n int;
+begin
+  insert into public.clients (name) values ('Cliente da eliminare') returning id into c;
+  insert into public.quotes (client_id, title, status, proposed_monthly_creact) values (c, 'P1', 'accettato', 10) returning id into q;
+  k := public.convert_quote_to_contract(q);
+  insert into public.notes (contract_id, body) values (k, 'nota');
+  insert into public.attachments (contract_id, storage_path, file_name, mime_type, size_bytes)
+    values (k, 'contract/' || k || '/f.pdf', 'f.pdf', 'application/pdf', 10);
+  select count(*) into n from public.monthly_items where contract_id = k;
+  if n <> 1 then perform tests.fail('voce mensile di prova non creata'); end if;
+
+  -- preventivo convertito, senza contratto: il contratto resta scollegato
+  perform public.admin_delete('quote', q, false);
+  select quote_id into q2 from public.contracts where id = k;
+  if q2 is not null then perform tests.fail('contratto non scollegato dal preventivo eliminato'); end if;
+  -- lo scollegamento resta vietato per tutti gli altri aggiornamenti
+  begin
+    update public.contracts set quote_id = gen_random_uuid() where id = k;
+    perform tests.fail('collegamento al preventivo modificabile');
+  exception when others then null; end;
+
+  -- contratto con voce mensile, nota e allegato: tutto eliminato, percorsi restituiti
+  paths := public.admin_delete('contract', k);
+  if paths <> array['contract/' || k || '/f.pdf'] then perform tests.fail('percorsi allegati non restituiti'); end if;
+  select count(*) into n from public.monthly_items where contract_id = k;
+  if n <> 0 then perform tests.fail('voci mensili non eliminate'); end if;
+  select count(*) into n from public.notes where contract_id = k;
+  if n <> 0 then perform tests.fail('note non eliminate'); end if;
+
+  -- preventivo convertito con il suo contratto
+  insert into public.quotes (client_id, title, status) values (c, 'P2', 'accettato') returning id into q;
+  k2 := public.convert_quote_to_contract(q);
+  perform public.admin_delete('quote', q, true);
+  select count(*) into n from public.contracts where id = k2;
+  if n <> 0 then perform tests.fail('contratto collegato non eliminato'); end if;
+
+  -- cliente con preventivo, contratto e voce mensile
+  insert into public.quotes (client_id, title, status, proposed_monthly_creact) values (c, 'P3', 'accettato', 5) returning id into q;
+  perform public.convert_quote_to_contract(q);
+  perform public.admin_delete('client', c);
+  select count(*) into n from public.clients where id = c;
+  if n <> 0 then perform tests.fail('cliente non eliminato'); end if;
+end $$;
+reset role;
+
+-- Creact non può usare l'eliminazione completa
+select tests.act_as('00000000-0000-0000-0000-00000000000c') \gset
+set role authenticated;
+do $$
+declare c uuid;
+begin
+  select id into c from public.clients limit 1;
+  begin
+    perform public.admin_delete('client', c);
+    perform tests.fail('creact usa admin_delete');
+  exception when insufficient_privilege then null; end;
+end $$;
+reset role;
