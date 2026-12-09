@@ -74,5 +74,6 @@ export function emptyDataset(): Dataset {
     quotePrivate: new Map(),
     contractPrivate: new Map(),
     monthlyPrivate: new Map(),
+    monthlyPayments: new Map(),
   }
 }

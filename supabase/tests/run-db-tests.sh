@@ -41,6 +41,7 @@ CHECK="select string_agg(t || '=' || n, ',' order by t) from (
   select 'contracts', count(*) from public.contracts union all
   select 'contract_private', count(*) from public.contract_private union all
   select 'monthly_private', count(*) from public.monthly_private union all
+  select 'monthly_payments', count(*) from public.monthly_payments union all
   select 'notes', count(*) from public.notes union all
   select 'activity', count(*) from public.activity_log union all
   select 'codes', count(*) from public.quotes where code like 'PRV-%') x;

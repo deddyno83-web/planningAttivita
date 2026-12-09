@@ -525,3 +525,47 @@ begin
   exception when insufficient_privilege then null; end;
 end $$;
 reset role;
+
+-- ---------------------------------------------------------------------
+-- Rate mensili saldate: solo admin
+-- ---------------------------------------------------------------------
+select tests.act_as('00000000-0000-0000-0000-00000000000a') \gset
+set role authenticated;
+do $$
+declare m uuid; n int;
+begin
+  select id into m from public.monthly_items limit 1;
+  if m is null then perform tests.fail('nessuna voce mensile per il test delle rate'); end if;
+  insert into public.monthly_payments (item_id, due_date, paid_on, amount_mine) values (m, '2026-01-15', '2026-01-20', 30);
+  select count(*) into n from public.monthly_payments;
+  if n <> 1 then perform tests.fail('admin non registra la rata saldata'); end if;
+end $$;
+reset role;
+select tests.act_as('00000000-0000-0000-0000-00000000000c') \gset
+set role authenticated;
+do $$
+declare m uuid; n int;
+begin
+  select count(*) into n from public.monthly_payments;
+  if n <> 0 then perform tests.fail('creact legge le rate saldate'); end if;
+  select id into m from public.monthly_items limit 1;
+  begin
+    insert into public.monthly_payments (item_id, due_date, paid_on) values (m, '2026-02-15', '2026-02-20');
+    perform tests.fail('creact registra una rata');
+  exception when insufficient_privilege then null; end;
+  update public.monthly_payments set paid_on = '2026-03-01';
+  get diagnostics n = row_count;
+  if n <> 0 then perform tests.fail('creact modifica una rata'); end if;
+  delete from public.monthly_payments;
+  get diagnostics n = row_count;
+  if n <> 0 then perform tests.fail('creact elimina una rata'); end if;
+end $$;
+reset role;
+-- l'estraneo non vede nulla
+select tests.act_as('00000000-0000-0000-0000-00000000000e') \gset
+set role authenticated;
+do $$ declare n int; begin
+  select count(*) into n from public.monthly_payments;
+  if n <> 0 then perform tests.fail('estraneo legge le rate'); end if;
+end $$;
+reset role;

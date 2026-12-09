@@ -10,6 +10,7 @@ import type {
   Dataset,
   Member,
   MonthlyItem,
+  MonthlyPayment,
   MonthlyPrivate,
   Note,
   ParentRef,
@@ -66,16 +67,23 @@ export async function loadDataset(role: Role): Promise<Dataset> {
     quotePrivate: new Map(),
     contractPrivate: new Map(),
     monthlyPrivate: new Map(),
+    monthlyPayments: new Map(),
   }
   if (role === 'admin') {
-    const [qp, cp, mp] = await Promise.all([
+    const [qp, cp, mp, pay] = await Promise.all([
       supabase.from('quote_private').select('*'),
       supabase.from('contract_private').select('*'),
       supabase.from('monthly_private').select('*'),
+      supabase.from('monthly_payments').select('*').order('due_date'),
     ])
     for (const r of must(qp) as QuotePrivate[]) ds.quotePrivate.set(r.quote_id, normalize(r))
     for (const r of must(cp) as ContractPrivate[]) ds.contractPrivate.set(r.contract_id, normalize(r))
     for (const r of must(mp) as MonthlyPrivate[]) ds.monthlyPrivate.set(r.item_id, normalize(r))
+    for (const r of must(pay) as MonthlyPayment[]) {
+      const list = ds.monthlyPayments.get(r.item_id) ?? []
+      list.push(normalize(r))
+      ds.monthlyPayments.set(r.item_id, list)
+    }
   }
   return ds
 }
@@ -316,6 +324,19 @@ export async function listActivity(entityType: SharedTable, id: string): Promise
  * Solo admin: elimina preventivo o contratto e poi i relativi file nello
  * storage (le righe di note e allegati sono rimosse in cascata dal database).
  */
+/** Segna una rata mensile come saldata a me (solo admin; il database lo impone). */
+export async function markInstallmentPaid(itemId: string, dueDate: string, paidOn: string, amountMine: number | null): Promise<void> {
+  const { error } = await supabase
+    .from('monthly_payments')
+    .upsert({ item_id: itemId, due_date: dueDate, paid_on: paidOn, amount_mine: amountMine })
+  if (error) throw error
+}
+
+export async function unmarkInstallmentPaid(itemId: string, dueDate: string): Promise<void> {
+  const { error } = await supabase.from('monthly_payments').delete().eq('item_id', itemId).eq('due_date', dueDate)
+  if (error) throw error
+}
+
 /**
  * Eliminazione completa (solo admin): l'elemento e tutto ciò che dipende da lui,
  * in una transazione nel database; poi i file degli allegati dallo storage.

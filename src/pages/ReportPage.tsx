@@ -14,6 +14,8 @@ import { todayIso } from '@/lib/dates'
 import { formatDate } from '@/lib/format'
 import { contractDate } from '@/lib/metrics'
 import { buildReport, monthPeriods, reportYears, unpaidContracts, yearPeriods, type ReportRow } from '@/lib/report'
+import { unpaidInstallments } from '@/lib/installments'
+import { useInstallmentActions } from '@/components/Installments'
 import { updatePrivate } from '@/lib/api'
 import { friendlyError } from '@/lib/errors'
 import { downloadSheets } from '@/lib/exportXlsx'
@@ -42,7 +44,12 @@ export function ReportPage() {
     return buildReport(data, mode === 'mesi' ? monthPeriods(year) : yearPeriods(years), today)
   }, [data, mode, year, years, today])
   const unpaid = useMemo(() => (data ? unpaidContracts(data) : []), [data])
-  const unpaidTotal = useMemo(() => unpaid.reduce((s, u) => s + Math.round((u.amount ?? 0) * 100), 0) / 100, [unpaid])
+  const unpaidRates = useMemo(() => (data ? unpaidInstallments(data, today) : []), [data, today])
+  const rates = useInstallmentActions()
+  const unpaidTotal = useMemo(
+    () => (unpaid.reduce((s, u) => s + Math.round((u.amount ?? 0) * 100), 0) + unpaidRates.reduce((s, u) => s + Math.round((u.amount ?? 0) * 100), 0)) / 100,
+    [unpaid, unpaidRates],
+  )
   const clientName = (c: Contract) => data?.clients.find((x) => x.id === c.client_id)?.name ?? ''
 
   // Il report è riservato: Creact non lo vede nemmeno nel menu.
@@ -181,16 +188,16 @@ export function ReportPage() {
             <p className="mt-1 text-2xl font-semibold tabular text-emerald-700">
               <Money value={report.totals.paid} />
             </p>
-            <p className="mt-1 text-xs text-muted-foreground">Contratti segnati “saldato a me”, per data del saldo.</p>
+            <p className="mt-1 text-xs text-muted-foreground">Contratti segnati “saldato a me” e rate mensili saldate, per data del saldo.</p>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="pt-5">
-            <p className="text-sm text-muted-foreground">Da saldare (una tantum) · oggi</p>
+            <p className="text-sm text-muted-foreground">Da saldare · oggi</p>
             <p className="mt-1 text-2xl font-semibold tabular text-amber-700">
               <Money value={unpaidTotal} />
             </p>
-            <p className="mt-1 text-xs text-muted-foreground">{unpaid.length === 1 ? '1 contratto non ancora segnato come saldato.' : `${unpaid.length} contratti non ancora segnati come saldati.`}</p>
+            <p className="mt-1 text-xs text-muted-foreground">{unpaid.length} {unpaid.length === 1 ? 'contratto' : 'contratti'} una tantum e {unpaidRates.length} {unpaidRates.length === 1 ? 'rata mensile scaduta' : 'rate mensili scadute'} non ancora saldati.</p>
           </CardContent>
         </Card>
       </div>
@@ -235,7 +242,7 @@ export function ReportPage() {
             <Explain>
               Una tantum: la tua parte di ogni contratto (finale se indicato, altrimenti concordato), nel mese di accettazione. Mensili: il tuo
               canone moltiplicato per le scadenze che cadono nel periodo. Totale = una tantum + mensili. Saldato: contratti segnati “saldato a me
-              da Creact”, nel mese del saldo. I periodi futuri sono una previsione. Gli importi non definiti non valgono zero: sono indicati a parte.
+              da Creact” e rate mensili segnate saldate, nel mese del saldo. Una rata scaduta resta “da saldare” finché non la segni. I periodi futuri sono una previsione. Gli importi non definiti non valgono zero: sono indicati a parte.
             </Explain>
           </div>
         </CardContent>
@@ -246,6 +253,39 @@ export function ReportPage() {
           <CardTitle>Da saldare</CardTitle>
         </CardHeader>
         <CardContent>
+          {unpaidRates.length > 0 && (
+            <>
+              <h3 className="mb-1 text-sm font-semibold">Rate mensili scadute ({unpaidRates.length})</h3>
+              <ul className="mb-4 divide-y">
+                {unpaidRates.map((u) => (
+                  <li key={`${u.item.id}:${u.due}`} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="min-w-0">
+                      <span className="text-sm font-medium">{u.item.description}</span>
+                      <p className="text-xs text-muted-foreground">
+                        Scadenza {formatDate(u.due)}
+                        {u.contract && (
+                          <>
+                            {' · '}
+                            <Link to={`/contratti/${u.contract.id}`} className="text-primary hover:underline">
+                              {u.contract.code}
+                            </Link>{' '}
+                            {clientName(u.contract)}
+                          </>
+                        )}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <Money value={u.amount} className="font-medium" />
+                      <Button size="sm" variant="outline" disabled={rates.isBusy(u)} onClick={() => void rates.act(u, true)}>
+                        <CheckCircle2 /> Saldata oggi
+                      </Button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+              <h3 className="mb-1 text-sm font-semibold">Contratti una tantum</h3>
+            </>
+          )}
           {unpaid.length === 0 ? (
             <p className="text-sm text-muted-foreground">Nessun contratto da saldare.</p>
           ) : (

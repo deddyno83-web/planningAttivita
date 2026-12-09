@@ -2,6 +2,7 @@ import { timestampToIsoDate, toIso, type IsoDate } from './dates'
 import { sumAmounts, type AmountSum } from './money'
 import { contractDate, contractValue } from './metrics'
 import { renewalsBetween } from './renewals'
+import { paidInstallmentsBetween } from './installments'
 import type { Contract, Dataset, MonthlyItem } from './types'
 
 /*
@@ -13,8 +14,8 @@ import type { Contract, Dataset, MonthlyItem } from './types'
  * - Mensili: per ogni voce mensile, la mia quota mensile × le scadenze che
  *   cadono nel periodo (stesse regole dei rinnovi, inizio e fine compresi).
  *   Una voce terminata senza data di fine si considera finita all'ultima modifica.
- * - Saldato da Creact: contratti segnati "saldato a me", nel periodo della data
- *   del saldo. Riguarda solo la parte una tantum.
+ * - Saldato da Creact: contratti segnati "saldato a me" (parte una tantum) e
+ *   rate mensili segnate saldate, nel periodo della data del saldo.
  * - I periodi che iniziano dopo oggi sono una PREVISIONE, non denaro ricevuto.
  * - Gli importi non definiti non valgono zero: sono contati a parte.
  */
@@ -117,6 +118,8 @@ export function buildReport(ds: Dataset, periods: ReportPeriod[], today: IsoDate
       const v = mineOf(ds, c)
       if (v !== null) paidCents += cents(v)
     }
+
+    paidCents += Math.round(paidInstallmentsBetween(ds, p.from, p.to) * 100)
 
     return {
       ...p,

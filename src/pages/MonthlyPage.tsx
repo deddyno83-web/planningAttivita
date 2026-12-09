@@ -20,6 +20,7 @@ import { nextRenewal } from '@/lib/renewals'
 import { matches } from '@/lib/search'
 import { diffDays, todayIso } from '@/lib/dates'
 import { deleteRow } from '@/lib/api'
+import { InstallmentsButton } from '@/components/Installments'
 import { downloadXlsx } from '@/lib/exportXlsx'
 import { friendlyError } from '@/lib/errors'
 import type { MonthlyItem } from '@/lib/types'
@@ -190,6 +191,7 @@ export function MonthlyPage() {
                 <TH className="hidden lg:table-cell">Fine</TH>
                 <TH className="text-right">Creact/mese</TH>
                 {isAdmin && <TH className="text-right">Mio/mese</TH>}
+                {isAdmin && <TH>Rate a me</TH>}
                 <TH>
                   <span className="sr-only">Azioni</span>
                 </TH>
@@ -223,6 +225,11 @@ export function MonthlyPage() {
                     {isAdmin && (
                       <TD className="text-right">
                         <Money value={data?.monthlyPrivate.get(m.id)?.monthly_mine ?? null} />
+                      </TD>
+                    )}
+                    {isAdmin && (
+                      <TD>
+                        <InstallmentsButton item={m} />
                       </TD>
                     )}
                     <TD className="text-right whitespace-nowrap">

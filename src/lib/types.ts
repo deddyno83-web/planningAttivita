@@ -93,6 +93,15 @@ export interface MonthlyPrivate {
   updated_at: string
 }
 
+/** Rata mensile che Creact mi ha saldato (solo admin). */
+export interface MonthlyPayment {
+  item_id: string
+  due_date: string
+  paid_on: string
+  /** La mia quota al momento del saldo. */
+  amount_mine: Amount
+}
+
 export interface Note {
   id: string
   quote_id: string | null
@@ -142,6 +151,8 @@ export interface Dataset {
   quotePrivate: Map<string, QuotePrivate>
   contractPrivate: Map<string, ContractPrivate>
   monthlyPrivate: Map<string, MonthlyPrivate>
+  /** Rate saldate per voce mensile (solo admin). */
+  monthlyPayments: Map<string, MonthlyPayment[]>
 }
 
 export type ParentRef = { kind: 'quote'; id: string } | { kind: 'contract'; id: string }

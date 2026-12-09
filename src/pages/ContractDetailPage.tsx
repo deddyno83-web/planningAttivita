@@ -13,6 +13,7 @@ import { ContractStatusBadge, ErrorState, LoadingState, Money, MonthlyStatusBadg
 import { ContractFormDialog, MonthlyFormDialog } from '@/components/forms'
 import { ActivityPanel, AttachmentsPanel, NotesPanel } from '@/components/RecordPanels'
 import { adminDelete } from '@/lib/api'
+import { InstallmentsButton } from '@/components/Installments'
 import { friendlyError } from '@/lib/errors'
 import { Badge } from '@/components/ui/badge'
 import { formatDate, formatDateTime } from '@/lib/format'
@@ -138,6 +139,7 @@ export function ContractDetailPage() {
                       <TH>Prossima scadenza</TH>
                       <TH className="text-right">Creact/mese</TH>
                       {isAdmin && <TH className="text-right">Mio/mese</TH>}
+                      {isAdmin && <TH>Rate a me</TH>}
                       <TH>
                         <span className="sr-only">Azioni</span>
                       </TH>
@@ -157,6 +159,11 @@ export function ContractDetailPage() {
                         {isAdmin && (
                           <TD className="text-right">
                             <Money value={data.monthlyPrivate.get(m.id)?.monthly_mine ?? null} />
+                          </TD>
+                        )}
+                        {isAdmin && (
+                          <TD>
+                            <InstallmentsButton item={m} />
                           </TD>
                         )}
                         <TD className="text-right whitespace-nowrap">
