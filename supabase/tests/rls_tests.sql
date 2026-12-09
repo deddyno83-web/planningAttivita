@@ -49,6 +49,7 @@ do $$
 declare v_client uuid; v_quote uuid; v_code text;
 begin
   if public.my_role() <> 'admin' then perform tests.fail('ruolo admin non riconosciuto'); end if;
+  insert into public.admin_settings (key, value) values ('ledger_sheet', 'foglio-segreto');
   insert into public.clients (name) values ('Cliente Alfa') returning id into v_client;
   insert into public.quotes (client_id, title, amount_creact, monthly_terms, proposed_monthly_creact)
     values (v_client, 'Sito web', 1000, 'Hosting e manutenzione', 50)
@@ -82,6 +83,17 @@ do $$
 declare n int; v_quote uuid := (select v from tests.ids where k='quote');
 begin
   if public.my_role() <> 'creact' then perform tests.fail('ruolo creact non riconosciuto'); end if;
+
+  -- impostazioni riservate dell'admin: invisibili e non modificabili
+  select count(*) into n from public.admin_settings;
+  if n <> 0 then perform tests.fail('creact legge admin_settings'); end if;
+  update public.admin_settings set value = 'x';
+  get diagnostics n = row_count;
+  if n <> 0 then perform tests.fail('creact modifica admin_settings'); end if;
+  begin
+    insert into public.admin_settings (key, value) values ('altro', 'x');
+    perform tests.fail('creact inserisce in admin_settings');
+  exception when insufficient_privilege then null; end;
   if public.is_admin() then perform tests.fail('creact risulta admin'); end if;
 
   -- vede i dati condivisi
@@ -342,7 +354,7 @@ begin
   if public.my_role() is not null then perform tests.fail('estraneo ha un ruolo'); end if;
   foreach t in array array['clients','quotes','quote_private','contracts','contract_private',
                            'monthly_items','monthly_private','notes','attachments','activity_log',
-                           'private_activity_log'] loop
+                           'private_activity_log','admin_settings'] loop
     execute format('select count(*) from public.%I', t) into n;
     if n <> 0 then perform tests.fail('estraneo legge ' || t); end if;
   end loop;

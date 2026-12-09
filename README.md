@@ -281,3 +281,18 @@ Il mock (`supabase/tests/mock_supabase.sql`) riproduce ruoli, `auth.uid()`, `aut
 - Allegati fino a 10 MB (limite configurabile nel bucket, massimo 50 MB sul piano Free).
 - Export Excel con la libreria [write-excel-file](https://www.npmjs.com/package/write-excel-file) (MIT): i testi sono sempre celle di testo, mai formule.
 - Nessuna fatturazione, pagamento o firma digitale.
+
+## Conti con Creact (foglio Google, solo admin)
+
+La pagina **Conti con Creact** legge in tempo reale la scheda `2026` di un foglio Google dell'amministratore.
+Blocchi riconosciuti dall'intestazione in riga 1: `DATA | COSTO | Descrizione` (fatture, +), ogni `Nome | COSTO`
+(+, oppure − se il nome contiene "macchina"), `SALDATO | Data | Descrizione` (−). Le righe "ANNO …" sono il riporto
+dell'anno precedente e sono incluse. Nessun nome o dato del foglio è nel codice.
+
+- Il foglio è letto **dal browser dell'admin** con il suo account Google (OAuth, sola lettura
+  `spreadsheets.readonly`). Nessun segreto nel frontend, nessuna copia dei dati su Supabase.
+- Il link del foglio è salvato nella tabella `admin_settings`, leggibile solo dall'admin (RLS).
+- Il file deve essere un **Foglio Google** (non un .xlsx caricato su Drive): in caso, *File › Salva come Fogli Google*.
+- Configurazione: API Google Sheets abilitata nel progetto Google Cloud, ambito `spreadsheets.readonly` in *Accesso ai dati*,
+  variabile di repository `VITE_GOOGLE_CLIENT_ID` (Client ID OAuth web, pubblico).
+

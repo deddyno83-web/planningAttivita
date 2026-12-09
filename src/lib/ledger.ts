@@ -1,0 +1,188 @@
+/*
+ * CONTI CON CREACT (foglio Google dell'amministratore, scheda "2026")
+ *
+ * Il foglio ha blocchi affiancati, riconosciuti dall'intestazione in riga 1
+ * (non dalla posizione, così spostare o aggiungere colonne non rompe nulla):
+ *
+ *   DATA | COSTO | Descrizione   → fatture: soldi da avere            (+)
+ *   <Nome> | COSTO               → voce mensile o extra:
+ *                                    − se il nome contiene "macchina"
+ *                                      (o una parola in `subtractWords`),
+ *                                    + altrimenti (in aggiunta all'avere)
+ *   SALDATO | Data | Descrizione → già saldato, in sottrazione        (−)
+ *
+ * Da avere = somma con segno di tutti i blocchi.
+ * I nomi delle voci si leggono dal foglio: nel codice non ci sono dati personali.
+ * Le righe con "ANNO …" nell'etichetta (es. "ANNO 2025", "ANNO PRECEDENTE")
+ * sono il riporto dell'anno precedente: contano nel totale e sono mostrate a parte.
+ * Le righe senza importo sono ignorate; un importo scritto ma non leggibile
+ * viene segnalato come "non letto" (mai contato come zero).
+ */
+
+export type Cell = string | number | boolean | null | undefined
+export type LedgerBlockType = 'fatture' | 'voce' | 'saldato'
+
+export interface LedgerEntry {
+  /** Riga del foglio (1 = intestazione). */
+  row: number
+  date: string | null
+  label: string
+  amount: number
+  carryover: boolean
+}
+
+export interface LedgerGroup {
+  key: string
+  type: LedgerBlockType
+  label: string
+  sign: 1 | -1
+  hint: string
+  hasDates: boolean
+  entries: LedgerEntry[]
+  carryover: number
+  current: number
+  total: number
+  /** Righe con un importo scritto ma non leggibile. */
+  skipped: number[]
+}
+
+export interface Ledger {
+  groups: LedgerGroup[]
+  /** Da avere = somma con segno di tutti i gruppi. */
+  balance: number
+  /** Blocchi obbligatori non trovati nell'intestazione. */
+  missing: string[]
+}
+
+export const DEFAULT_SUBTRACT_WORDS = ['macchina']
+
+const norm = (v: Cell) =>
+  String(v ?? '')
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+
+const isBlank = (v: Cell) => v === null || v === undefined || String(v).trim() === ''
+
+const cents = (n: number) => Math.round(n * 100)
+
+/** Accetta numeri e testi come "1.234,50 €" o "€ 50". */
+export function parseCellAmount(v: Cell): number | null {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null
+  if (typeof v !== 'string') return null
+  let s = v.replace(/[€\s ]/g, '')
+  if (s === '' || s === '-') return null
+  if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.')
+  if (!/^-?\d+(\.\d+)?$/.test(s)) return null
+  return Number(s)
+}
+
+function cellText(v: Cell): string {
+  if (isBlank(v)) return ''
+  return String(v).trim()
+}
+
+function titleCase(s: string): string {
+  const t = s.trim()
+  return t.charAt(0).toUpperCase() + t.slice(1).toLowerCase()
+}
+
+interface Layout {
+  key: string
+  type: LedgerBlockType
+  label: string
+  sign: 1 | -1
+  amountCol: number
+  labelCol: number
+  dateCol: number | null
+}
+
+function findLayouts(header: Cell[], subtractWords: string[]): Layout[] {
+  const h = header.map(norm)
+  const at = (i: number) => h[i] ?? ''
+  const out: Layout[] = []
+  for (let i = 0; i < h.length; i++) {
+    const v = at(i)
+    if (!v) continue
+    if (v === 'data' && at(i + 1) === 'costo' && at(i + 2).startsWith('descrizione') && !out.some((l) => l.type === 'fatture')) {
+      out.push({ key: 'fatture', type: 'fatture', label: 'Fatture', sign: 1, dateCol: i, amountCol: i + 1, labelCol: i + 2 })
+      i += 2
+    } else if (v.startsWith('saldato')) {
+      const dateCol = at(i + 1) === 'data' ? i + 1 : null
+      const labelCol = at(i + 2).startsWith('descrizione') ? i + 2 : at(i + 1).startsWith('descrizione') ? i + 1 : i
+      out.push({ key: 'saldato', type: 'saldato', label: 'Saldato', sign: -1, amountCol: i, dateCol, labelCol })
+      i = Math.max(i, labelCol)
+    } else if (at(i + 1) === 'costo' && v !== 'costo') {
+      const subtract = subtractWords.some((w) => w && v.includes(norm(w)))
+      out.push({ key: `voce-${i}`, type: 'voce', label: cellText(header[i]), sign: subtract ? -1 : 1, dateCol: null, labelCol: i, amountCol: i + 1 })
+      i += 1
+    }
+  }
+  return out
+}
+
+function hintFor(l: Layout): string {
+  if (l.type === 'fatture') return 'Soldi che devi avere.'
+  if (l.type === 'saldato') return 'Già ricevuto: in sottrazione.'
+  return l.sign === 1 ? 'In aggiunta al tuo avere.' : 'Scalata da quanto Creact ti deve.'
+}
+
+export function parseLedger(grid: Cell[][], subtractWords: string[] = DEFAULT_SUBTRACT_WORDS): Ledger {
+  const layouts = findLayouts(grid[0] ?? [], subtractWords)
+  const groups: LedgerGroup[] = layouts.map((layout) => {
+    const entries: LedgerEntry[] = []
+    const skipped: number[] = []
+    for (let r = 1; r < grid.length; r++) {
+      const row = grid[r] ?? []
+      const rawAmount = row[layout.amountCol]
+      if (isBlank(rawAmount)) continue
+      const amount = parseCellAmount(rawAmount)
+      if (amount === null) {
+        skipped.push(r + 1)
+        continue
+      }
+      const label = layout.labelCol === layout.amountCol ? '' : cellText(row[layout.labelCol])
+      entries.push({
+        row: r + 1,
+        date: layout.dateCol === null ? null : cellText(row[layout.dateCol]) || null,
+        label,
+        amount,
+        carryover: /\banno\b/.test(norm(label)),
+      })
+    }
+    const sum = (es: LedgerEntry[]) => es.reduce((s, e) => s + cents(e.amount), 0) / 100
+    const carryover = sum(entries.filter((e) => e.carryover))
+    const current = sum(entries.filter((e) => !e.carryover))
+    return {
+      key: layout.key,
+      type: layout.type,
+      label: layout.type === 'voce' ? titleCase(layout.label) : layout.label,
+      sign: layout.sign,
+      hint: hintFor(layout),
+      hasDates: layout.dateCol !== null,
+      entries,
+      skipped,
+      carryover,
+      current,
+      total: (cents(carryover) + cents(current)) / 100,
+    }
+  })
+  // ordine: prima ciò che aggiunge, poi ciò che sottrae (saldato in fondo)
+  const order = (g: LedgerGroup) => (g.type === 'fatture' ? 0 : g.type === 'saldato' ? 3 : g.sign === 1 ? 1 : 2)
+  groups.sort((a, b) => order(a) - order(b))
+  const balance = groups.reduce((s, g) => s + g.sign * cents(g.total), 0) / 100
+  const missing: string[] = []
+  if (!groups.some((g) => g.type === 'fatture')) missing.push('DATA | COSTO | Descrizione')
+  if (!groups.some((g) => g.type === 'saldato')) missing.push('SALDATO')
+  return { groups, balance, missing }
+}
+
+/** Estrae l'ID del foglio da un link di Google Sheets (o lo restituisce se è già un ID). */
+export function sheetIdFromUrl(input: string): string | null {
+  const s = input.trim()
+  const m = s.match(/\/spreadsheets\/d\/([a-zA-Z0-9_-]{20,})/)
+  if (m) return m[1]
+  return /^[a-zA-Z0-9_-]{20,}$/.test(s) ? s : null
+}

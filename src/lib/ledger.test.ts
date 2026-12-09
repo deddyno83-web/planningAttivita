@@ -1,0 +1,70 @@
+import { describe, expect, it } from 'vitest'
+import { parseCellAmount, parseLedger, sheetIdFromUrl, type Cell } from './ledger'
+
+// Dati fittizi con la stessa struttura del foglio: blocchi affiancati separati da colonne vuote.
+const header: Cell[] = ['DATA', 'COSTO', 'Descrizione', '', 'Macchina', 'COSTO', '', 'Voce A Mese', 'COSTO', '', 'Voce B', 'COSTO', '', 'SALDATO', 'Data', 'Descrizione']
+const grid: Cell[][] = [
+  header,
+  ['', 9000, 'ANNO 2025', '', 'ANNO 2025', 1200, '', 'ANNO 2025', 1200, '', '', '', '', 3000, '', 'ANNO PRECEDENTE'],
+  ['', 50, 'fattura cliente A', '', 'GENNAIO', 200, '', 'GENNAIO', 100, '', 'NOVEMBRE', 50, '', 60, '', 'bonifico'],
+  ['', '1.000,00 €', 'fattura cliente B', '', 'FEBBRAIO', 200, '', 'FEBBRAIO', 100, '', 'DICEMBRE', 50, '', 105, '03/02/2026', 'acquisto'],
+  ['', '', 'nota senza importo', '', 'MARZO', '', '', '', '', '', '', '', '', 'boh', '', 'importo illeggibile'],
+]
+
+describe('conti con Creact', () => {
+  const l = parseLedger(grid)
+  const byLabel = Object.fromEntries(l.groups.map((x) => [x.label, x]))
+
+  it('riconosce i blocchi dall’intestazione e prende i nomi dal foglio', () => {
+    expect(l.missing).toEqual([])
+    expect(l.groups.map((g) => [g.label, g.sign])).toEqual([
+      ['Fatture', 1],
+      ['Voce a mese', 1],
+      ['Voce b', 1],
+      ['Macchina', -1],
+      ['Saldato', -1],
+    ])
+  })
+
+  it('separa il riporto dell’anno precedente dai movimenti', () => {
+    expect(byLabel['Fatture']).toMatchObject({ carryover: 9000, current: 1050, total: 10050 })
+    expect(byLabel['Macchina']).toMatchObject({ carryover: 1200, current: 400, total: 1600 })
+    expect(byLabel['Voce a mese']).toMatchObject({ carryover: 1200, current: 200, total: 1400 })
+    expect(byLabel['Voce b']).toMatchObject({ carryover: 0, current: 100, total: 100 })
+    expect(byLabel['Saldato']).toMatchObject({ carryover: 3000, current: 165, total: 3165 })
+    expect(byLabel['Saldato'].entries[2]).toMatchObject({ date: '03/02/2026', label: 'acquisto', amount: 105 })
+  })
+
+  it('da avere = fatture + voci − macchina − saldato', () => {
+    expect(l.balance).toBe(10050 + 1400 + 100 - 1600 - 3165)
+  })
+
+  it('importo illeggibile segnalato, righe vuote ignorate', () => {
+    expect(byLabel['Fatture'].skipped).toEqual([])
+    expect(byLabel['Macchina'].skipped).toEqual([])
+    expect(byLabel['Saldato'].skipped).toEqual([5])
+  })
+
+  it('parole da sottrarre configurabili', () => {
+    const l2 = parseLedger(grid, ['macchina', 'voce b'])
+    expect(l2.groups.find((g) => g.label === 'Voce b')?.sign).toBe(-1)
+    expect(l2.balance).toBe(10050 + 1400 - 100 - 1600 - 3165)
+  })
+
+  it('blocco obbligatorio mancante segnalato', () => {
+    const noSaldato = grid.map((r) => r.map((c) => (c === 'SALDATO' ? 'ALTRO' : c)))
+    expect(parseLedger(noSaldato).missing).toEqual(['SALDATO'])
+  })
+})
+
+describe('utilità', () => {
+  it('importi', () => {
+    expect(parseCellAmount('€ 1.234,50')).toBe(1234.5)
+    expect(parseCellAmount(12.3)).toBe(12.3)
+    expect(parseCellAmount('ciao')).toBeNull()
+  })
+  it('id del foglio dal link', () => {
+    expect(sheetIdFromUrl('https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/edit?gid=1#gid=1')).toBe('1AbCdEfGhIjKlMnOpQrStUvWxYz012345')
+    expect(sheetIdFromUrl('non è un link')).toBeNull()
+  })
+})

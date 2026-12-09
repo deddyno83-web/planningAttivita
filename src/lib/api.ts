@@ -324,3 +324,18 @@ export async function deleteWithAttachments(p: ParentRef): Promise<void> {
     if (rm.error) throw new Error('Record eliminato, ma alcuni file non sono stati rimossi dallo storage.')
   }
 }
+
+/* ------------------------------------------------------------------ */
+/* Impostazioni riservate all'amministratore                           */
+/* ------------------------------------------------------------------ */
+
+export async function getAdminSetting(key: string): Promise<string | null> {
+  const { data, error } = await supabase.from('admin_settings').select('value').eq('key', key).maybeSingle()
+  if (error) throw error
+  return (data as { value: string | null } | null)?.value ?? null
+}
+
+export async function setAdminSetting(key: string, value: string): Promise<void> {
+  const { error } = await supabase.from('admin_settings').upsert({ key, value, updated_at: new Date().toISOString() })
+  if (error) throw error
+}

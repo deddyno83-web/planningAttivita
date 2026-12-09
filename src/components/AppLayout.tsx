@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router'
-import { BarChart3, Building2, CalendarClock, FileSignature, FileText, LayoutDashboard, LogOut, Menu, X } from 'lucide-react'
+import { BarChart3, Building2, Scale, CalendarClock, FileSignature, FileText, LayoutDashboard, LogOut, Menu, X } from 'lucide-react'
 import { useSession } from '@/auth/AuthProvider'
 import { useData } from '@/hooks/DataProvider'
 import { Button } from './ui/button'
@@ -13,6 +13,7 @@ const NAV = [
   { to: '/contratti', label: 'Contratti/Sviluppi', icon: FileSignature },
   { to: '/mensili', label: 'Costi mensili', icon: CalendarClock },
   { to: '/report', label: 'Il mio report', icon: BarChart3, adminOnly: true },
+  { to: '/conti', label: 'Conti con Creact', icon: Scale, adminOnly: true },
 ]
 
 function NavItems({ onNavigate }: { onNavigate?: () => void }) {
