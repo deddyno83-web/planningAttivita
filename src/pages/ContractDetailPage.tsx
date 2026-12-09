@@ -241,7 +241,15 @@ export function ContractDetailPage() {
                     <Money value={quote.amount_creact} />
                   </Detail>
                 )}
-                <Detail label="Concordato">
+                <Detail label="Totale concordato cliente">
+                  <Money value={contract.agreed_client} />
+                </Detail>
+                {contract.final_client !== null && (
+                  <Detail label="Totale finale cliente">
+                    <Money value={contract.final_client} />
+                  </Detail>
+                )}
+                <Detail label={`Quota concordata ${who}`}>
                   <Money value={contract.agreed_creact} className="text-lg font-semibold" />
                 </Detail>
                 <Detail label="Finale">

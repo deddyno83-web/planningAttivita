@@ -90,3 +90,9 @@
     content: none;
   }
 }
+
+/* Telefono: niente zoom con le dita né al tocco dei campi (la visuale resta stabile). */
+html {
+  touch-action: pan-x pan-y;
+  -webkit-text-size-adjust: 100%;
+}

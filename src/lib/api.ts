@@ -40,6 +40,11 @@ const AMOUNT_FIELDS = [
   'agreed_mine',
   'final_mine',
   'monthly_mine',
+  'amount_client',
+  'proposed_monthly_client',
+  'agreed_client',
+  'final_client',
+  'monthly_client',
 ]
 
 /** PostgREST restituisce i numeric come numeri o stringhe: normalizza. */

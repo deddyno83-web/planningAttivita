@@ -6,6 +6,7 @@ import { ConflictError, friendlyError } from '@/lib/errors'
 import { useSession } from '@/auth/AuthProvider'
 import { useData } from '@/hooks/DataProvider'
 import { todayIso, parseIso } from '@/lib/dates'
+import { formatEuro } from '@/lib/format'
 import { CONTRACT_STATUS, MONTHLY_STATUS, QUOTE_STATUS } from '@/lib/labels'
 import type { Client, Contract, Owned, ContractStatus, MonthlyItem, MonthlyStatus, Quote, QuoteStatus } from '@/lib/types'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from './ui/dialog'
@@ -126,6 +127,79 @@ function Advanced({ children, defaultOpen = false }: { children: ReactNode; defa
 
 const nn = (s: string) => (s.trim() === '' ? null : s.trim())
 const amountsValid = (...a: AmountState[]) => a.every((x) => x.value !== undefined)
+
+const euro = (n: number) => formatEuro(n)
+
+/**
+ * Ripartizione del totale cliente: quota collaboratore + quota mia.
+ * Mostra il controllo della somma e, per l'admin, propone la quota mia.
+ */
+function SplitHint({
+  total,
+  partner,
+  mine,
+  who,
+  onUseMine,
+  onUsePartner,
+}: {
+  total: AmountState
+  partner: AmountState
+  mine?: AmountState
+  who: string
+  onUseMine?: (v: number) => void
+  onUsePartner?: (v: number) => void
+}) {
+  const t = total.value
+  if (t === null || t === undefined) return null
+  const p = partner.value
+  const m = mine?.value
+  const box = 'sm:col-span-full -mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md bg-muted/60 px-3 py-2 text-xs'
+  if (mine && onUseMine && p !== null && p !== undefined && (m === null || m === undefined)) {
+    const rest = Math.round((t - p) * 100) / 100
+    return (
+      <div className={box}>
+        <span>
+          Totale {euro(t)} − quota {who} {euro(p)} = <strong>{euro(rest)}</strong>
+        </span>
+        {rest >= 0 && (
+          <Button type="button" variant="link" size="sm" className="h-auto px-0 text-xs" onClick={() => onUseMine(rest)}>
+            Usa come quota mia
+          </Button>
+        )}
+      </div>
+    )
+  }
+  if (mine && onUsePartner && (p === null || p === undefined) && m !== null && m !== undefined) {
+    const rest = Math.round((t - m) * 100) / 100
+    return (
+      <div className={box}>
+        <span>
+          Totale {euro(t)} − quota mia {euro(m)} = <strong>{euro(rest)}</strong>
+        </span>
+        {rest >= 0 && (
+          <Button type="button" variant="link" size="sm" className="h-auto px-0 text-xs" onClick={() => onUsePartner(rest)}>
+            Usa come quota {who}
+          </Button>
+        )}
+      </div>
+    )
+  }
+  if (mine && p !== null && p !== undefined && m !== null && m !== undefined) {
+    const diff = Math.round((t - p - m) * 100) / 100
+    return (
+      <div className={box}>
+        {diff === 0 ? (
+          <span className="text-emerald-700">Quota {who} + quota mia = totale cliente ✓</span>
+        ) : (
+          <span className="text-amber-700">
+            Quota {who} + quota mia = {euro(p + m)}: {diff > 0 ? `mancano ${euro(diff)}` : `superano di ${euro(-diff)}`} rispetto al totale cliente
+          </span>
+        )}
+      </div>
+    )
+  }
+  return null
+}
 
 /**
  * Restituisce la versione del record al momento dell'apertura e se nel
@@ -365,6 +439,8 @@ export function QuoteFormDialog({
   })
   const [amountCreact, setAmountCreact] = useState<AmountState>(amountState(null))
   const [monthlyCreact, setMonthlyCreact] = useState<AmountState>(amountState(null))
+  const [amountClient, setAmountClient] = useState<AmountState>(amountState(null))
+  const [monthlyClient, setMonthlyClient] = useState<AmountState>(amountState(null))
   const [amountMine, setAmountMine] = useState<AmountState>(amountState(null))
   const [monthlyMine, setMonthlyMine] = useState<AmountState>(amountState(null))
   const pf = usePartnerField()
@@ -388,13 +464,15 @@ export function QuoteFormDialog({
     })
     setAmountCreact(amountState(q?.amount_creact ?? null))
     setMonthlyCreact(amountState(q?.proposed_monthly_creact ?? null))
+    setAmountClient(amountState(q?.amount_client ?? null))
+    setMonthlyClient(amountState(q?.proposed_monthly_client ?? null))
     setAmountMine(amountState(currentPrivate?.amount_mine ?? null))
     setMonthlyMine(amountState(currentPrivate?.proposed_monthly_mine ?? null))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, resetKey])
 
   const valid =
-    f.client_id !== '' && f.title.trim() !== '' && amountsValid(amountCreact, monthlyCreact, amountMine, monthlyMine)
+    f.client_id !== '' && f.title.trim() !== '' && amountsValid(amountCreact, monthlyCreact, amountMine, monthlyMine, amountClient, monthlyClient)
 
   return (
     <FormDialog
@@ -416,6 +494,8 @@ export function QuoteFormDialog({
           monthly_terms: nn(f.monthly_terms),
           amount_creact: amountCreact.value,
           proposed_monthly_creact: monthlyCreact.value,
+          amount_client: amountClient.value,
+          proposed_monthly_client: monthlyClient.value,
           ...pf.values,
         }
         const priv = { amount_mine: amountMine.value ?? null, proposed_monthly_mine: monthlyMine.value ?? null }
@@ -471,11 +551,18 @@ export function QuoteFormDialog({
         <Input id="q-title" value={f.title} maxLength={200} onChange={(e) => setF({ ...f, title: e.target.value })} />
       </Field>
       <PartnerField id="q-partner" pf={pf} />
-      <div className="grid gap-4 sm:grid-cols-2">
-        <AmountInput id="q-amount-creact" label={`Importo preventivato ${pf.who}`} state={amountCreact} onChange={setAmountCreact} />
-        {isAdmin && (
-          <AmountInput id="q-amount-mine" label="Importo preventivato mio" state={amountMine} onChange={setAmountMine} isPrivate />
-        )}
+      <div className={isAdmin ? 'grid gap-4 sm:grid-cols-3' : 'grid gap-4 sm:grid-cols-2'}>
+        <AmountInput id="q-amount-client" label="Totale chiesto al cliente" state={amountClient} onChange={setAmountClient} />
+        <AmountInput id="q-amount-creact" label={`Quota ${pf.who}`} state={amountCreact} onChange={setAmountCreact} />
+        {isAdmin && <AmountInput id="q-amount-mine" label="Quota mia" state={amountMine} onChange={setAmountMine} isPrivate />}
+        <SplitHint
+          total={amountClient}
+          partner={amountCreact}
+          mine={isAdmin ? amountMine : undefined}
+          who={pf.who}
+          onUseMine={(v) => setAmountMine(amountState(v))}
+          onUsePartner={(v) => setAmountCreact(amountState(v))}
+        />
       </div>
       <Advanced defaultOpen={!!quote}>
         <Field label="Descrizione" htmlFor="q-desc">
@@ -496,11 +583,18 @@ export function QuoteFormDialog({
             onChange={(e) => setF({ ...f, monthly_terms: e.target.value })}
           />
         </Field>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <AmountInput id="q-monthly-creact" label={`Canone mensile proposto ${pf.who}`} state={monthlyCreact} onChange={setMonthlyCreact} />
-          {isAdmin && (
-            <AmountInput id="q-monthly-mine" label="Canone mensile proposto mio" state={monthlyMine} onChange={setMonthlyMine} isPrivate />
-          )}
+        <div className={isAdmin ? 'grid gap-4 sm:grid-cols-3' : 'grid gap-4 sm:grid-cols-2'}>
+          <AmountInput id="q-monthly-client" label="Canone mensile cliente" state={monthlyClient} onChange={setMonthlyClient} />
+          <AmountInput id="q-monthly-creact" label={`Canone mensile ${pf.who}`} state={monthlyCreact} onChange={setMonthlyCreact} />
+          {isAdmin && <AmountInput id="q-monthly-mine" label="Canone mensile mio" state={monthlyMine} onChange={setMonthlyMine} isPrivate />}
+          <SplitHint
+            total={monthlyClient}
+            partner={monthlyCreact}
+            mine={isAdmin ? monthlyMine : undefined}
+            who={pf.who}
+            onUseMine={(v) => setMonthlyMine(amountState(v))}
+            onUsePartner={(v) => setMonthlyCreact(amountState(v))}
+          />
         </div>
       </Advanced>
     </FormDialog>
@@ -544,6 +638,8 @@ export function ContractFormDialog({
   })
   const [agreedCreact, setAgreedCreact] = useState(amountState(null))
   const [finalCreact, setFinalCreact] = useState(amountState(null))
+  const [agreedClient, setAgreedClient] = useState(amountState(null))
+  const [finalClient, setFinalClient] = useState(amountState(null))
   const [agreedMine, setAgreedMine] = useState(amountState(null))
   const [finalMine, setFinalMine] = useState(amountState(null))
   const [paid, setPaid] = useState({ paid: false, on: '' })
@@ -570,6 +666,8 @@ export function ContractFormDialog({
     })
     setAgreedCreact(amountState(c?.agreed_creact ?? null))
     setFinalCreact(amountState(c?.final_creact ?? null))
+    setAgreedClient(amountState(c?.agreed_client ?? null))
+    setFinalClient(amountState(c?.final_client ?? null))
     setAgreedMine(amountState(currentPrivate?.agreed_mine ?? null))
     setFinalMine(amountState(currentPrivate?.final_mine ?? null))
     setPaid({ paid: currentPrivate?.paid_mine ?? false, on: currentPrivate?.paid_mine_on ?? '' })
@@ -581,7 +679,7 @@ export function ContractFormDialog({
     f.client_id !== '' &&
     f.title.trim() !== '' &&
     !datesInvalid &&
-    amountsValid(agreedCreact, finalCreact, agreedMine, finalMine)
+    amountsValid(agreedCreact, finalCreact, agreedMine, finalMine, agreedClient, finalClient)
 
   return (
     <FormDialog
@@ -609,6 +707,8 @@ export function ContractFormDialog({
           terms: nn(f.terms),
           agreed_creact: agreedCreact.value,
           final_creact: finalCreact.value,
+          agreed_client: agreedClient.value,
+          final_client: finalClient.value,
           ...pf.values,
         }
         const priv = {
@@ -692,28 +792,50 @@ export function ContractFormDialog({
           <DateInput id="c-end" className="sm:w-full" value={f.end_date} onChange={(v) => setF({ ...f, end_date: v })} />
         </Field>
       </div>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <AmountInput id="c-agreed-creact" label={`Importo concordato ${pf.who}`} state={agreedCreact} onChange={setAgreedCreact} />
+      <div className={isAdmin ? 'grid gap-4 sm:grid-cols-3' : 'grid gap-4 sm:grid-cols-2'}>
+        <AmountInput id="c-agreed-client" label="Totale concordato cliente" state={agreedClient} onChange={setAgreedClient} />
+        <AmountInput id="c-agreed-creact" label={`Quota concordata ${pf.who}`} state={agreedCreact} onChange={setAgreedCreact} />
+        {isAdmin && <AmountInput id="c-agreed-mine" label="Quota concordata mia" state={agreedMine} onChange={setAgreedMine} isPrivate />}
+        <SplitHint
+          total={agreedClient}
+          partner={agreedCreact}
+          mine={isAdmin ? agreedMine : undefined}
+          who={pf.who}
+          onUseMine={(v) => setAgreedMine(amountState(v))}
+          onUsePartner={(v) => setAgreedCreact(amountState(v))}
+        />
+        <AmountInput
+          id="c-final-client"
+          label="Totale finale cliente"
+          state={finalClient}
+          onChange={setFinalClient}
+          hint="Facoltativo: se vuoto vale il concordato."
+        />
         <AmountInput
           id="c-final-creact"
-          label={`Importo finale ${pf.who}`}
+          label={`Quota finale ${pf.who}`}
           state={finalCreact}
           onChange={setFinalCreact}
-          hint="Facoltativo: se vuoto vale l’importo concordato."
+          hint="Facoltativo: se vuoto vale il concordato."
         />
         {isAdmin && (
-          <>
-            <AmountInput id="c-agreed-mine" label="Importo concordato mio" state={agreedMine} onChange={setAgreedMine} isPrivate />
-            <AmountInput
-              id="c-final-mine"
-              label="Importo finale mio"
-              state={finalMine}
-              onChange={setFinalMine}
-              isPrivate
-              hint="Facoltativo: se vuoto vale l’importo concordato."
-            />
-          </>
+          <AmountInput
+            id="c-final-mine"
+            label="Quota finale mia"
+            state={finalMine}
+            onChange={setFinalMine}
+            isPrivate
+            hint="Facoltativo: se vuoto vale il concordato."
+          />
         )}
+        <SplitHint
+          total={finalClient}
+          partner={finalCreact}
+          mine={isAdmin ? finalMine : undefined}
+          who={pf.who}
+          onUseMine={(v) => setFinalMine(amountState(v))}
+          onUsePartner={(v) => setFinalCreact(amountState(v))}
+        />
       </div>
       {isAdmin && (
         <div className="grid gap-3 rounded-md border border-violet-200 bg-violet-50/60 p-3 sm:grid-cols-2 sm:items-end">
@@ -780,6 +902,7 @@ export function MonthlyFormDialog({
   })
   const [amountCreact, setAmountCreact] = useState(amountState(null))
   const [amountMine, setAmountMine] = useState(amountState(null))
+  const [amountClient, setAmountClient] = useState(amountState(null))
   const mainName = useMainPartnerName()
   const monthlyContract = data?.contracts.find((c) => c.id === f.contract_id)
   const monthlyWho = isAdmin && monthlyContract ? amountWho(data?.partners, partnerIds(monthlyContract)) : mainName
@@ -799,6 +922,7 @@ export function MonthlyFormDialog({
     })
     setAmountCreact(amountState(m?.amount_creact ?? null))
     setAmountMine(amountState(currentPrivate?.monthly_mine ?? null))
+    setAmountClient(amountState(m?.monthly_client ?? null))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, resetKey])
 
@@ -818,7 +942,7 @@ export function MonthlyFormDialog({
     f.start_date !== '' &&
     !dayInvalid &&
     !datesInvalid &&
-    amountsValid(amountCreact, amountMine)
+    amountsValid(amountCreact, amountMine, amountClient)
 
   return (
     <FormDialog
@@ -839,6 +963,7 @@ export function MonthlyFormDialog({
           status: f.status,
           notes: nn(f.notes),
           amount_creact: amountCreact.value,
+          monthly_client: amountClient.value,
         }
         const priv = { monthly_mine: amountMine.value ?? null }
         if (item && base !== undefined) {
@@ -914,8 +1039,19 @@ export function MonthlyFormDialog({
         >
           <DateInput id="m-end" className="sm:w-full" value={f.end_date} onChange={(v) => setF({ ...f, end_date: v })} />
         </Field>
-        <AmountInput id="m-creact" label={`Importo mensile ${monthlyWho}`} state={amountCreact} onChange={setAmountCreact} />
-        {isAdmin && <AmountInput id="m-mine" label="Importo mensile mio" state={amountMine} onChange={setAmountMine} isPrivate />}
+      </div>
+      <div className={isAdmin ? 'grid gap-4 sm:grid-cols-3' : 'grid gap-4 sm:grid-cols-2'}>
+        <AmountInput id="m-client" label="Canone mensile cliente" state={amountClient} onChange={setAmountClient} />
+        <AmountInput id="m-creact" label={`Quota mensile ${monthlyWho}`} state={amountCreact} onChange={setAmountCreact} />
+        {isAdmin && <AmountInput id="m-mine" label="Quota mensile mia" state={amountMine} onChange={setAmountMine} isPrivate />}
+        <SplitHint
+          total={amountClient}
+          partner={amountCreact}
+          mine={isAdmin ? amountMine : undefined}
+          who={monthlyWho}
+          onUseMine={(v) => setAmountMine(amountState(v))}
+          onUsePartner={(v) => setAmountCreact(amountState(v))}
+        />
       </div>
       <Field label="Note" htmlFor="m-notes">
         <Textarea id="m-notes" value={f.notes} maxLength={5000} onChange={(e) => setF({ ...f, notes: e.target.value })} />

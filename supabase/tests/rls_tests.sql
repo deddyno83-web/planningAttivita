@@ -780,3 +780,32 @@ do $$ begin
   if exists (select 1 from public.contracts where id = (select v from tests.ids where k='k_beta')) then perform tests.fail('creact vede ancora contratto non più condiviso'); end if;
 end $$;
 reset role;
+
+-- =====================================================================
+-- Totale chiesto al cliente: in comune, copiato nella conversione
+-- =====================================================================
+select tests.act_as('00000000-0000-0000-0000-00000000000a') \gset
+set role authenticated;
+do $$
+declare v_q uuid; v_k uuid;
+begin
+  insert into public.quotes (client_id, title, status, amount_creact, amount_client, proposed_monthly_creact, proposed_monthly_client)
+    values ((select v from tests.ids where k='client'), 'Con totale', 'accettato', 600, 1000, 30, 50) returning id into v_q;
+  v_k := public.convert_quote_to_contract(v_q);
+  if (select agreed_client from public.contracts where id = v_k) is distinct from 1000 then
+    perform tests.fail('totale cliente non copiato nel contratto');
+  end if;
+  if (select monthly_client from public.monthly_items where contract_id = v_k) is distinct from 50 then
+    perform tests.fail('totale mensile cliente non copiato');
+  end if;
+  insert into tests.ids values ('q_tot', v_q);
+end $$;
+reset role;
+select tests.act_as('00000000-0000-0000-0000-00000000000c') \gset
+set role authenticated;
+do $$ begin
+  if (select amount_client from public.quotes where id = (select v from tests.ids where k='q_tot')) is distinct from 1000 then
+    perform tests.fail('creact non vede il totale cliente');
+  end if;
+end $$;
+reset role;

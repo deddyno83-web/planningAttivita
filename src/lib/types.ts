@@ -48,9 +48,12 @@ export interface Quote extends Audited, Owned {
   description: string | null
   proposal: string | null
   status: QuoteStatus
+  /** Totale chiesto al cliente (in comune con i collaboratori). */
+  amount_client: Amount
   amount_creact: Amount
   monthly_terms: string | null
   proposed_monthly_creact: Amount
+  proposed_monthly_client: Amount
 }
 
 export interface QuotePrivate {
@@ -75,6 +78,8 @@ export interface Contract extends Audited, Owned {
   status: ContractStatus
   agreed_creact: Amount
   final_creact: Amount
+  agreed_client: Amount
+  final_client: Amount
 }
 
 export interface ContractPrivate {
@@ -95,6 +100,7 @@ export interface MonthlyItem extends Audited {
   start_date: string
   renewal_day: number
   end_date: string | null
+  monthly_client: Amount
   amount_creact: Amount
   status: MonthlyStatus
   notes: string | null

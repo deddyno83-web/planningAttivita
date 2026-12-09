@@ -185,10 +185,16 @@ export function QuoteDetailPage() {
             </CardHeader>
             <CardContent>
               <dl className="grid gap-3">
-                <Detail label="Preventivato">
+                <Detail label="Totale chiesto al cliente">
+                  <Money value={quote.amount_client} />
+                </Detail>
+                <Detail label={`Quota ${who}`}>
                   <Money value={quote.amount_creact} className="text-lg font-semibold" />
                 </Detail>
-                <Detail label="Canone mensile proposto">
+                <Detail label="Canone mensile cliente">
+                  <Money value={quote.proposed_monthly_client} />
+                </Detail>
+                <Detail label={`Canone mensile ${who}`}>
                   <Money value={quote.proposed_monthly_creact} />
                 </Detail>
               </dl>

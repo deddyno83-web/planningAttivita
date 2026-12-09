@@ -24,8 +24,10 @@ export function quote(id: string, p: Partial<Quote> = {}): Quote {
     proposal: null,
     status: 'bozza',
     amount_creact: null,
+    amount_client: null,
     monthly_terms: null,
     proposed_monthly_creact: null,
+    proposed_monthly_client: null,
     ...p,
   }
 }
@@ -47,6 +49,8 @@ export function contract(id: string, p: Partial<Contract> = {}): Contract {
     status: 'attivo',
     agreed_creact: null,
     final_creact: null,
+    agreed_client: null,
+    final_client: null,
     ...p,
   }
 }
@@ -60,6 +64,7 @@ export function monthly(id: string, p: Partial<MonthlyItem> = {}): MonthlyItem {
     start_date: '2026-01-01',
     renewal_day: 1,
     end_date: null,
+    monthly_client: null,
     amount_creact: null,
     status: 'attivo',
     notes: null,
