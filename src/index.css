@@ -41,3 +41,52 @@
 .tabular {
   font-variant-numeric: tabular-nums;
 }
+
+/* Tabelle su telefono: ogni riga diventa una scheda (vedi components/ui/table.tsx). */
+@media (max-width: 639.98px) {
+  .table-stack thead {
+    display: none;
+  }
+  .table-stack table,
+  .table-stack tbody,
+  .table-stack tr {
+    display: block;
+    width: 100%;
+  }
+  .table-stack tr {
+    padding: 0.75rem 1rem;
+  }
+  .table-stack td {
+    display: flex !important;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.2rem 0;
+    text-align: right;
+    min-height: 1.75rem;
+  }
+  .table-stack td::before {
+    content: attr(data-label);
+    flex-shrink: 0;
+    max-width: 45%;
+    text-align: left;
+    font-size: 0.75rem;
+    color: var(--color-muted-foreground);
+  }
+  .table-stack td[data-label='']::before {
+    content: none;
+  }
+  .table-stack td:empty {
+    display: none !important;
+  }
+  /* prima colonna = titolo della scheda */
+  .table-stack td:first-child {
+    justify-content: flex-start;
+    text-align: left;
+    font-weight: 600;
+    font-size: 0.95rem;
+  }
+  .table-stack td:first-child::before {
+    content: none;
+  }
+}

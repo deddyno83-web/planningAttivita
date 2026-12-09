@@ -1,10 +1,28 @@
+import { useLayoutEffect, useRef } from 'react'
 import type * as React from 'react'
 import { cn } from '@/lib/utils'
 
-export function Table({ className, ...props }: React.TableHTMLAttributes<HTMLTableElement>) {
+/**
+ * Tabella. Su telefono (sotto 640px) ogni riga diventa una scheda: le colonne
+ * si impilano con il nome della colonna a sinistra, così non serve scorrere di lato.
+ * `stack={false}` mantiene la tabella classica anche su telefono.
+ */
+export function Table({ className, stack = true, ...props }: React.TableHTMLAttributes<HTMLTableElement> & { stack?: boolean }) {
+  const ref = useRef<HTMLTableElement>(null)
+  useLayoutEffect(() => {
+    const t = ref.current
+    if (!stack || !t) return
+    const heads = [...t.querySelectorAll('thead th')].map((th) => th.textContent?.trim() ?? '')
+    t.querySelectorAll('tbody tr').forEach((tr) => {
+      ;[...tr.children].forEach((td, i) => {
+        const label = heads[i] ?? ''
+        if (td.getAttribute('data-label') !== label) td.setAttribute('data-label', label)
+      })
+    })
+  })
   return (
-    <div className="w-full overflow-x-auto">
-      <table className={cn('w-full caption-bottom text-sm', className)} {...props} />
+    <div className={cn('w-full overflow-x-auto', stack && 'table-stack')}>
+      <table ref={ref} className={cn('w-full caption-bottom text-sm', className)} {...props} />
     </div>
   )
 }

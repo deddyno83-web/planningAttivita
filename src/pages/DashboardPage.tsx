@@ -87,7 +87,7 @@ export function DashboardPage() {
       </Card>
 
       <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">Importi una tantum · {periodText}</h2>
-      <div className="mb-8 grid gap-4 lg:grid-cols-3">
+      <div className="mb-8 grid gap-4 lg:grid-cols-3 *:min-w-0">
         <KpiCard
           title="Preventivi da accettare"
           count={m.openQuotes.count}
@@ -115,7 +115,7 @@ export function DashboardPage() {
       </div>
 
       <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">Ricorrenti mensili · al {formatDate(today)}</h2>
-      <div className="mb-8 grid gap-4 lg:grid-cols-3">
+      <div className="mb-8 grid gap-4 lg:grid-cols-3 *:min-w-0">
         <KpiCard
           title="Totale mensile attivo"
           count={m.monthlyActive.count}

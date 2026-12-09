@@ -87,7 +87,7 @@ function GroupDetail({ g }: { g: LedgerGroup }) {
   if (g.entries.length === 0) return <p className="py-6 text-sm text-muted-foreground">Nessuna riga.</p>
   return (
     <div className="rounded-lg border">
-      <Table>
+      <Table stack={false}>
         <THead>
           <TR>
             <TH className="w-14">Riga</TH>
@@ -378,7 +378,7 @@ export function LedgerPage() {
                   </p>
                   <p className="mt-2 text-sm text-muted-foreground">
                     {ledger.groups.map((g, i) => (
-                      <span key={g.key} className="whitespace-nowrap">
+                      <span key={g.key} className="inline-block whitespace-nowrap">
                         {i > 0 && (g.sign === 1 ? ' + ' : ' − ')}
                         {g.label} <Money value={g.total} />
                       </span>

@@ -134,7 +134,7 @@ export function MonthlyPage() {
       />
 
       {metrics && (
-        <div className="mb-6 grid gap-4 lg:grid-cols-3">
+        <div className="mb-6 grid gap-4 lg:grid-cols-3 *:min-w-0">
           <KpiCard
             title="Totale mensile attivo"
             count={metrics.monthlyActive.count}

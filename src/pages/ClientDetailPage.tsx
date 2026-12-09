@@ -69,7 +69,7 @@ export function ClientDetailPage() {
         }
       />
 
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid gap-6 lg:grid-cols-3 *:min-w-0">
         <Card className="lg:col-span-1">
           <CardHeader>
             <CardTitle>Anagrafica</CardTitle>
