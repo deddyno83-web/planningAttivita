@@ -15,6 +15,8 @@
  * I nomi delle voci si leggono dal foglio: nel codice non ci sono dati personali.
  * Le righe con "ANNO …" nell'etichetta (es. "ANNO 2025", "ANNO PRECEDENTE")
  * sono il riporto dell'anno precedente: contano nel totale e sono mostrate a parte.
+ * Le righe di riepilogo del foglio (TOTALE, DIFFERENZA) non sono movimenti e sono escluse;
+ * il valore DIFFERENZA del foglio è riportato a parte come controllo.
  * Le righe senza importo sono ignorate; un importo scritto ma non leggibile
  * viene segnalato come "non letto" (mai contato come zero).
  */
@@ -52,6 +54,8 @@ export interface Ledger {
   balance: number
   /** Blocchi obbligatori non trovati nell'intestazione. */
   missing: string[]
+  /** Valore della riga "DIFFERENZA" del foglio, se c'è (per confronto). */
+  sheetBalance: number | null
 }
 
 export const DEFAULT_SUBTRACT_WORDS = ['macchina']
@@ -67,6 +71,8 @@ const norm = (v: Cell) =>
 const isBlank = (v: Cell) => v === null || v === undefined || String(v).trim() === ''
 
 const cents = (n: number) => Math.round(n * 100)
+
+const SUMMARY_ROW = /^(totale|totali|differenza)\b/
 
 /** Accetta numeri e testi come "1.234,50 €" o "€ 50". */
 export function parseCellAmount(v: Cell): number | null {
@@ -136,6 +142,8 @@ export function parseLedger(grid: Cell[][], subtractWords: string[] = DEFAULT_SU
     const skipped: number[] = []
     for (let r = 1; r < grid.length; r++) {
       const row = grid[r] ?? []
+      const blockCells = [layout.dateCol, layout.amountCol, layout.labelCol].filter((c): c is number => c !== null)
+      if (blockCells.some((c) => SUMMARY_ROW.test(norm(row[c])))) continue
       const rawAmount = row[layout.amountCol]
       if (isBlank(rawAmount)) continue
       const amount = parseCellAmount(rawAmount)
@@ -176,7 +184,19 @@ export function parseLedger(grid: Cell[][], subtractWords: string[] = DEFAULT_SU
   const missing: string[] = []
   if (!groups.some((g) => g.type === 'fatture')) missing.push('DATA | COSTO | Descrizione')
   if (!groups.some((g) => g.type === 'saldato')) missing.push('SALDATO')
-  return { groups, balance, missing }
+  return { groups, balance, missing, sheetBalance: findSheetBalance(grid) }
+}
+
+function findSheetBalance(grid: Cell[][]): number | null {
+  for (const row of grid) {
+    const i = row.findIndex((c) => /^differenza\b/.test(norm(c)))
+    if (i < 0) continue
+    for (const c of row.slice(i + 1)) {
+      const n = isBlank(c) ? null : parseCellAmount(c)
+      if (n !== null) return n
+    }
+  }
+  return null
 }
 
 /** Estrae l'ID del foglio da un link di Google Sheets (o lo restituisce se è già un ID). */

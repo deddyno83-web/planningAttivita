@@ -9,6 +9,9 @@ const grid: Cell[][] = [
   ['', 50, 'fattura cliente A', '', 'GENNAIO', 200, '', 'GENNAIO', 100, '', 'NOVEMBRE', 50, '', 60, '', 'bonifico'],
   ['', '1.000,00 €', 'fattura cliente B', '', 'FEBBRAIO', 200, '', 'FEBBRAIO', 100, '', 'DICEMBRE', 50, '', 105, '03/02/2026', 'acquisto'],
   ['', '', 'nota senza importo', '', 'MARZO', '', '', '', '', '', '', '', '', 'boh', '', 'importo illeggibile'],
+  // righe di riepilogo come nel foglio vero: non vanno contate
+  ['TOTALE', 10050, '', '', 'TOTALE', 1600, '', 'TOTALE', 1400, '', 'TOTALE', 100, '', 'TOTALE', 3165, ''],
+  ['DIFFERENZA', '', '€ 6.785,00', '', '', '', '', '', '', '', '', '', '', '', '', ''],
 ]
 
 describe('conti con Creact', () => {
@@ -35,8 +38,10 @@ describe('conti con Creact', () => {
     expect(byLabel['Saldato'].entries[2]).toMatchObject({ date: '03/02/2026', label: 'acquisto', amount: 105 })
   })
 
-  it('da avere = fatture + voci − macchina − saldato', () => {
+  it('da avere = fatture + voci − macchina − saldato, senza contare TOTALE/DIFFERENZA', () => {
     expect(l.balance).toBe(10050 + 1400 + 100 - 1600 - 3165)
+    expect(l.sheetBalance).toBe(6785)
+    expect(l.balance).toBe(l.sheetBalance)
   })
 
   it('importo illeggibile segnalato, righe vuote ignorate', () => {

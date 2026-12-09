@@ -260,6 +260,17 @@ export function LedgerPage() {
                     Aggiornato alle {state.status === 'ok' && state.at.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })} · si aggiorna da
                     solo ogni minuto mentre la pagina è aperta.
                   </p>
+                  {ledger.sheetBalance !== null && (
+                    <p className={cn('mt-2 text-sm', Math.round(ledger.sheetBalance * 100) === Math.round(ledger.balance * 100) ? 'text-emerald-700' : 'text-amber-700')}>
+                      {Math.round(ledger.sheetBalance * 100) === Math.round(ledger.balance * 100) ? (
+                        <>Coincide con la DIFFERENZA del foglio.</>
+                      ) : (
+                        <>
+                          Attenzione: la DIFFERENZA scritta nel foglio è <Money value={ledger.sheetBalance} />. Controlla le formule del foglio o le righe segnalate.
+                        </>
+                      )}
+                    </p>
+                  )}
                   {ledger.missing.length > 0 && (
                     <p className="mt-2 text-sm text-amber-700">
                       Colonne non trovate nel foglio: {ledger.missing.join(', ')}. Controlla le intestazioni in riga 1.
