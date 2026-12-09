@@ -7,11 +7,13 @@ const grid: Cell[][] = [
   header,
   ['', 9000, 'ANNO 2025', '', 'ANNO 2025', 1200, '', 'ANNO 2025', 1200, '', '', '', '', 3000, '', 'ANNO PRECEDENTE'],
   ['', 50, 'fattura cliente A', '', 'GENNAIO', 200, '', 'GENNAIO', 100, '', 'NOVEMBRE', 50, '', 60, '', 'bonifico'],
+  ['', 30, 'differenza fattura cliente C', '', '', '', '', '', '', '', '', '', '', '', '', ''],
+  ['', 20, ' differenza pc', '', '', '', '', '', '', '', '', '', '', '', '', ''],
   ['', '1.000,00 €', 'fattura cliente B', '', 'FEBBRAIO', 200, '', 'FEBBRAIO', 100, '', 'DICEMBRE', 50, '', 105, '03/02/2026', 'acquisto'],
   ['', '', 'nota senza importo', '', 'MARZO', '', '', '', '', '', '', '', '', 'boh', '', 'importo illeggibile'],
   // righe di riepilogo come nel foglio vero: non vanno contate
-  ['TOTALE', 10050, '', '', 'TOTALE', 1600, '', 'TOTALE', 1400, '', 'TOTALE', 100, '', 'TOTALE', 3165, ''],
-  ['DIFFERENZA', '', '€ 6.785,00', '', '', '', '', '', '', '', '', '', '', '', '', ''],
+  ['TOTALE', 10100, '', '', 'TOTALE', 1600, '', 'TOTALE', 1400, '', 'TOTALE', 100, '', 'TOTALE', 3165, ''],
+  ['DIFFERENZA', '', '€ 6.835,00', '', '', '', '', '', '', '', '', '', '', '', '', ''],
 ]
 
 describe('conti con Creact', () => {
@@ -30,7 +32,7 @@ describe('conti con Creact', () => {
   })
 
   it('separa il riporto dell’anno precedente dai movimenti', () => {
-    expect(byLabel['Fatture']).toMatchObject({ carryover: 9000, current: 1050, total: 10050 })
+    expect(byLabel['Fatture']).toMatchObject({ carryover: 9000, current: 1100, total: 10100 })
     expect(byLabel['Macchina']).toMatchObject({ carryover: 1200, current: 400, total: 1600 })
     expect(byLabel['Voce a mese']).toMatchObject({ carryover: 1200, current: 200, total: 1400 })
     expect(byLabel['Voce b']).toMatchObject({ carryover: 0, current: 100, total: 100 })
@@ -39,21 +41,21 @@ describe('conti con Creact', () => {
   })
 
   it('da avere = fatture + voci − macchina − saldato, senza contare TOTALE/DIFFERENZA', () => {
-    expect(l.balance).toBe(10050 + 1400 + 100 - 1600 - 3165)
-    expect(l.sheetBalance).toBe(6785)
+    expect(l.balance).toBe(10100 + 1400 + 100 - 1600 - 3165)
+    expect(l.sheetBalance).toBe(6835)
     expect(l.balance).toBe(l.sheetBalance)
   })
 
   it('importo illeggibile segnalato, righe vuote ignorate', () => {
     expect(byLabel['Fatture'].skipped).toEqual([])
     expect(byLabel['Macchina'].skipped).toEqual([])
-    expect(byLabel['Saldato'].skipped).toEqual([5])
+    expect(byLabel['Saldato'].skipped).toEqual([7])
   })
 
   it('parole da sottrarre configurabili', () => {
     const l2 = parseLedger(grid, ['macchina', 'voce b'])
     expect(l2.groups.find((g) => g.label === 'Voce b')?.sign).toBe(-1)
-    expect(l2.balance).toBe(10050 + 1400 - 100 - 1600 - 3165)
+    expect(l2.balance).toBe(10100 + 1400 - 100 - 1600 - 3165)
   })
 
   it('blocco obbligatorio mancante segnalato', () => {

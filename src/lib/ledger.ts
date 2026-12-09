@@ -72,7 +72,8 @@ const isBlank = (v: Cell) => v === null || v === undefined || String(v).trim() =
 
 const cents = (n: number) => Math.round(n * 100)
 
-const SUMMARY_ROW = /^(totale|totali|differenza)\b/
+// solo celle che contengono esattamente la parola: "differenza fattura …" è un movimento vero
+const SUMMARY_ROW = /^(totale|totali|differenza)$/
 
 /** Accetta numeri e testi come "1.234,50 €" o "€ 50". */
 export function parseCellAmount(v: Cell): number | null {
@@ -189,7 +190,7 @@ export function parseLedger(grid: Cell[][], subtractWords: string[] = DEFAULT_SU
 
 function findSheetBalance(grid: Cell[][]): number | null {
   for (const row of grid) {
-    const i = row.findIndex((c) => /^differenza\b/.test(norm(c)))
+    const i = row.findIndex((c) => norm(c) === 'differenza')
     if (i < 0) continue
     for (const c of row.slice(i + 1)) {
       const n = isBlank(c) ? null : parseCellAmount(c)
