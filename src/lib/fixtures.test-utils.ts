@@ -1,0 +1,78 @@
+import type { Client, Contract, Dataset, MonthlyItem, Quote } from './types'
+
+const audit = {
+  version: 1,
+  created_at: '2026-06-01T10:00:00Z',
+  created_by: null,
+  updated_at: '2026-06-01T10:00:00Z',
+  updated_by: null,
+}
+
+export function client(id: string, name = `Cliente ${id}`): Client {
+  return { ...audit, id, name, contact_name: null, email: null, phone: null, notes: null }
+}
+
+export function quote(id: string, p: Partial<Quote> = {}): Quote {
+  return {
+    ...audit,
+    id,
+    code: `PRV-2026-${id}`,
+    client_id: 'c1',
+    title: `Preventivo ${id}`,
+    description: null,
+    proposal: null,
+    status: 'bozza',
+    amount_creact: null,
+    monthly_terms: null,
+    proposed_monthly_creact: null,
+    ...p,
+  }
+}
+
+export function contract(id: string, p: Partial<Contract> = {}): Contract {
+  return {
+    ...audit,
+    id,
+    code: `CTR-2026-${id}`,
+    client_id: 'c1',
+    quote_id: null,
+    title: `Contratto ${id}`,
+    description: null,
+    terms: null,
+    accepted_on: '2026-06-01',
+    start_date: null,
+    end_date: null,
+    status: 'in_corso',
+    agreed_creact: null,
+    final_creact: null,
+    ...p,
+  }
+}
+
+export function monthly(id: string, p: Partial<MonthlyItem> = {}): MonthlyItem {
+  return {
+    ...audit,
+    id,
+    contract_id: 'k1',
+    description: `Servizio ${id}`,
+    start_date: '2026-01-01',
+    renewal_day: 1,
+    end_date: null,
+    amount_creact: null,
+    status: 'attivo',
+    notes: null,
+    ...p,
+  }
+}
+
+export function emptyDataset(): Dataset {
+  return {
+    clients: [],
+    quotes: [],
+    contracts: [],
+    monthly: [],
+    quotePrivate: new Map(),
+    contractPrivate: new Map(),
+    monthlyPrivate: new Map(),
+  }
+}

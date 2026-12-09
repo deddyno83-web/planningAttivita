@@ -1,0 +1,326 @@
+import { supabase } from './supabase'
+import { ConflictError } from './errors'
+import { toNumberOrNull } from './money'
+import type {
+  ActivityEntry,
+  Attachment,
+  Client,
+  Contract,
+  ContractPrivate,
+  Dataset,
+  Member,
+  MonthlyItem,
+  MonthlyPrivate,
+  Note,
+  ParentRef,
+  Quote,
+  QuotePrivate,
+  Role,
+} from './types'
+
+/* ------------------------------------------------------------------ */
+/* Lettura                                                             */
+/* ------------------------------------------------------------------ */
+
+function must<T>(res: { data: T | null; error: unknown }): T {
+  if (res.error) throw res.error
+  return res.data as T
+}
+
+const AMOUNT_FIELDS = [
+  'amount_creact',
+  'proposed_monthly_creact',
+  'agreed_creact',
+  'final_creact',
+  'amount_mine',
+  'proposed_monthly_mine',
+  'agreed_mine',
+  'final_mine',
+  'monthly_mine',
+]
+
+/** PostgREST restituisce i numeric come numeri o stringhe: normalizza. */
+function normalize<T>(row: T): T {
+  const r = row as Record<string, unknown>
+  for (const f of AMOUNT_FIELDS) if (f in r) r[f] = toNumberOrNull(r[f])
+  return row
+}
+
+/**
+ * Carica tutti i dati visibili. Le tabelle con importi personali vengono
+ * interrogate SOLO dall'amministratore: per Creact non parte alcuna richiesta
+ * (e il database comunque le negherebbe).
+ */
+export async function loadDataset(role: Role): Promise<Dataset> {
+  const [clients, quotes, contracts, monthly] = await Promise.all([
+    supabase.from('clients').select('*').order('name'),
+    supabase.from('quotes').select('*').order('created_at', { ascending: false }),
+    supabase.from('contracts').select('*').order('created_at', { ascending: false }),
+    supabase.from('monthly_items').select('*').order('start_date'),
+  ])
+  const ds: Dataset = {
+    clients: must(clients) as Client[],
+    quotes: (must(quotes) as Quote[]).map(normalize),
+    contracts: (must(contracts) as Contract[]).map(normalize),
+    monthly: (must(monthly) as MonthlyItem[]).map(normalize),
+    quotePrivate: new Map(),
+    contractPrivate: new Map(),
+    monthlyPrivate: new Map(),
+  }
+  if (role === 'admin') {
+    const [qp, cp, mp] = await Promise.all([
+      supabase.from('quote_private').select('*'),
+      supabase.from('contract_private').select('*'),
+      supabase.from('monthly_private').select('*'),
+    ])
+    for (const r of must(qp) as QuotePrivate[]) ds.quotePrivate.set(r.quote_id, normalize(r))
+    for (const r of must(cp) as ContractPrivate[]) ds.contractPrivate.set(r.contract_id, normalize(r))
+    for (const r of must(mp) as MonthlyPrivate[]) ds.monthlyPrivate.set(r.item_id, normalize(r))
+  }
+  return ds
+}
+
+export async function fetchRole(): Promise<Role | null> {
+  const { data, error } = await supabase.rpc('my_role')
+  if (error) throw error
+  return (data as Role | null) ?? null
+}
+
+export async function fetchMembers(): Promise<Member[]> {
+  const { data, error } = await supabase.rpc('list_members')
+  if (error) throw error
+  return (data ?? []) as Member[]
+}
+
+/* ------------------------------------------------------------------ */
+/* Scrittura con controllo di concorrenza                              */
+/* ------------------------------------------------------------------ */
+
+type SharedTable = 'clients' | 'quotes' | 'contracts' | 'monthly_items'
+
+/** Inserisce un record e restituisce l'id. */
+export async function insertRow(table: SharedTable, values: Record<string, unknown>): Promise<string> {
+  const { data, error } = await supabase.from(table).insert(values).select('id').single()
+  if (error) throw error
+  return (data as { id: string }).id
+}
+
+/**
+ * Aggiorna solo se la versione è ancora quella caricata. Se nel frattempo un
+ * altro utente ha salvato, nessuna riga viene modificata → ConflictError.
+ */
+export async function updateRow(
+  table: SharedTable,
+  id: string,
+  version: number,
+  values: Record<string, unknown>,
+): Promise<void> {
+  const { data, error } = await supabase.from(table).update(values).eq('id', id).eq('version', version).select('id')
+  if (error) throw error
+  if (!data || data.length === 0) throw new ConflictError()
+}
+
+export async function deleteRow(table: SharedTable, id: string): Promise<void> {
+  const { data, error } = await supabase.from(table).delete().eq('id', id).select('id')
+  if (error) throw error
+  if (!data || data.length === 0) throw new Error('Eliminazione non consentita o elemento già rimosso.')
+}
+
+type PrivateTable = 'quote_private' | 'contract_private' | 'monthly_private'
+const PRIVATE_KEY: Record<PrivateTable, string> = {
+  quote_private: 'quote_id',
+  contract_private: 'contract_id',
+  monthly_private: 'item_id',
+}
+
+/** Solo amministratore: aggiorna gli importi personali (riga creata dal DB). */
+export async function updatePrivate(
+  table: PrivateTable,
+  parentId: string,
+  version: number | undefined,
+  values: Record<string, number | null>,
+): Promise<void> {
+  let q = supabase.from(table).update(values).eq(PRIVATE_KEY[table], parentId)
+  if (version !== undefined) q = q.eq('version', version)
+  const { data, error } = await q.select(PRIVATE_KEY[table])
+  if (error) throw error
+  if (!data || data.length === 0) throw new ConflictError()
+}
+
+export async function convertQuote(quoteId: string): Promise<string> {
+  const { data, error } = await supabase.rpc('convert_quote_to_contract', { p_quote_id: quoteId })
+  if (error) throw error
+  return data as string
+}
+
+export async function duplicateQuote(quoteId: string): Promise<string> {
+  const { data, error } = await supabase.rpc('duplicate_quote', { p_quote_id: quoteId })
+  if (error) throw error
+  return data as string
+}
+
+/* ------------------------------------------------------------------ */
+/* Note                                                                */
+/* ------------------------------------------------------------------ */
+
+function parentColumn(p: ParentRef) {
+  return p.kind === 'quote' ? 'quote_id' : 'contract_id'
+}
+
+export async function listNotes(p: ParentRef): Promise<Note[]> {
+  const { data, error } = await supabase
+    .from('notes')
+    .select('*')
+    .eq(parentColumn(p), p.id)
+    .order('created_at', { ascending: true })
+  if (error) throw error
+  return data as Note[]
+}
+
+export async function addNote(p: ParentRef, body: string): Promise<void> {
+  const { error } = await supabase.from('notes').insert({ [parentColumn(p)]: p.id, body })
+  if (error) throw error
+}
+
+export async function updateNote(note: Note, body: string): Promise<void> {
+  const { data, error } = await supabase
+    .from('notes')
+    .update({ body })
+    .eq('id', note.id)
+    .eq('version', note.version)
+    .select('id')
+  if (error) throw error
+  if (!data || data.length === 0) throw new ConflictError()
+}
+
+export async function deleteNote(note: Note): Promise<void> {
+  const { error } = await supabase.from('notes').delete().eq('id', note.id)
+  if (error) throw error
+}
+
+/* ------------------------------------------------------------------ */
+/* Allegati (bucket privato "allegati")                                */
+/* ------------------------------------------------------------------ */
+
+export const BUCKET = 'allegati'
+export const MAX_FILE_BYTES = 10 * 1024 * 1024
+export const ALLOWED_TYPES: Record<string, string> = {
+  'application/pdf': 'PDF',
+  'image/jpeg': 'JPEG',
+  'image/png': 'PNG',
+  'image/webp': 'WebP',
+  'image/gif': 'GIF',
+  'application/msword': 'Word',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'Word',
+  'application/vnd.ms-excel': 'Excel',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'Excel',
+  'application/vnd.ms-powerpoint': 'PowerPoint',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'PowerPoint',
+  'application/vnd.oasis.opendocument.text': 'ODT',
+  'application/vnd.oasis.opendocument.spreadsheet': 'ODS',
+  'text/plain': 'Testo',
+}
+export const ACCEPT_ATTR =
+  '.pdf,.jpg,.jpeg,.png,.webp,.gif,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.txt,' +
+  Object.keys(ALLOWED_TYPES).join(',')
+
+/** Verifica lato client (il bucket applica comunque gli stessi limiti). */
+export function validateFile(file: File): string | null {
+  if (file.size === 0) return `"${file.name}" è vuoto.`
+  if (file.size > MAX_FILE_BYTES) return `"${file.name}" supera il limite di 10 MB.`
+  if (!ALLOWED_TYPES[file.type]) {
+    return `"${file.name}": tipo non ammesso. Sono accettati PDF, immagini e documenti Office/OpenDocument.`
+  }
+  return null
+}
+
+function safeFileName(name: string): string {
+  const cleaned = name
+    .normalize('NFKD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/[^a-zA-Z0-9._-]+/g, '_')
+    .replace(/_+/g, '_')
+    .slice(-120)
+  return cleaned || 'file'
+}
+
+export async function listAttachments(p: ParentRef): Promise<Attachment[]> {
+  const { data, error } = await supabase
+    .from('attachments')
+    .select('*')
+    .eq(parentColumn(p), p.id)
+    .order('created_at', { ascending: false })
+  if (error) throw error
+  return data as Attachment[]
+}
+
+export async function uploadAttachment(p: ParentRef, file: File): Promise<void> {
+  const problem = validateFile(file)
+  if (problem) throw new Error(problem)
+  const path = `${p.kind}/${p.id}/${crypto.randomUUID()}-${safeFileName(file.name)}`
+  const up = await supabase.storage.from(BUCKET).upload(path, file, {
+    contentType: file.type,
+    upsert: false,
+    cacheControl: '0',
+  })
+  if (up.error) throw up.error
+  const { error } = await supabase.from('attachments').insert({
+    [parentColumn(p)]: p.id,
+    storage_path: path,
+    file_name: file.name.slice(0, 255),
+    mime_type: file.type,
+    size_bytes: file.size,
+  })
+  if (error) {
+    // annulla il caricamento per non lasciare file orfani
+    await supabase.storage.from(BUCKET).remove([path])
+    throw error
+  }
+}
+
+/** URL firmato valido 60 secondi: nessun link pubblico permanente. */
+export async function attachmentUrl(a: Attachment, download = true): Promise<string> {
+  const { data, error } = await supabase.storage
+    .from(BUCKET)
+    .createSignedUrl(a.storage_path, 60, download ? { download: a.file_name } : undefined)
+  if (error) throw error
+  return data.signedUrl
+}
+
+export async function removeAttachment(a: Attachment): Promise<void> {
+  // Prima la riga (verifica dei permessi), poi il file.
+  const { data, error } = await supabase.from('attachments').delete().eq('id', a.id).select('id')
+  if (error) throw error
+  if (!data || data.length === 0) throw new Error('Non puoi rimuovere questo allegato.')
+  const rm = await supabase.storage.from(BUCKET).remove([a.storage_path])
+  if (rm.error) throw rm.error
+}
+
+/* ------------------------------------------------------------------ */
+/* Cronologia                                                          */
+/* ------------------------------------------------------------------ */
+
+export async function listActivity(entityType: SharedTable, id: string): Promise<ActivityEntry[]> {
+  const { data, error } = await supabase
+    .from('activity_log')
+    .select('*')
+    .eq('entity_type', entityType)
+    .eq('entity_id', id)
+    .order('created_at', { ascending: false })
+    .limit(100)
+  if (error) throw error
+  return data as ActivityEntry[]
+}
+
+/**
+ * Solo admin: elimina preventivo o contratto e poi i relativi file nello
+ * storage (le righe di note e allegati sono rimosse in cascata dal database).
+ */
+export async function deleteWithAttachments(p: ParentRef): Promise<void> {
+  const files = await listAttachments(p)
+  await deleteRow(p.kind === 'quote' ? 'quotes' : 'contracts', p.id)
+  if (files.length > 0) {
+    const rm = await supabase.storage.from(BUCKET).remove(files.map((f) => f.storage_path))
+    if (rm.error) throw new Error('Record eliminato, ma alcuni file non sono stati rimossi dallo storage.')
+  }
+}
