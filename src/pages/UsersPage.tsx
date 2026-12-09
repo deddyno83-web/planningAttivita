@@ -191,7 +191,7 @@ function UsersCard() {
     <Card>
       <CardHeader className="flex-row flex-wrap items-center justify-between gap-2">
         <CardTitle>Utenti che possono entrare</CardTitle>
-        <Button size="sm" onClick={() => setEditing('new')} disabled={!data?.partners.length}>
+        <Button size="sm" onClick={() => setEditing('new')} >
           <UserPlus /> Aggiungi utente
         </Button>
       </CardHeader>
@@ -280,15 +280,20 @@ function UsersCard() {
   )
 }
 
+const NEW_PARTNER = '__new'
+
 function UserDialog({ user, onClose, onSaved }: { user: AppUser | 'new' | null; onClose: () => void; onSaved: () => void }) {
-  const { data } = useData()
-  const [f, setF] = useState({ email: '', name: '', partner: '' })
+  const { data, reload } = useData()
+  const [f, setF] = useState({ email: '', name: '', partner: '', partnerName: '' })
   const [busy, setBusy] = useState(false)
   const isNew = user === 'new'
   useEffect(() => {
     if (!user) return
-    const def = data?.partners.find((p) => p.is_default)?.id ?? data?.partners[0]?.id ?? ''
-    setF(user === 'new' ? { email: '', name: '', partner: def } : { email: user.email, name: user.display_name, partner: user.partner_id ?? def })
+    setF(
+      user === 'new'
+        ? { email: '', name: '', partner: NEW_PARTNER, partnerName: '' }
+        : { email: user.email, name: user.display_name, partner: user.partner_id ?? NEW_PARTNER, partnerName: '' },
+    )
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user])
   const emailOk = EMAIL_RE.test(f.email.trim())
@@ -301,7 +306,10 @@ function UserDialog({ user, onClose, onSaved }: { user: AppUser | 'new' | null; 
             e.preventDefault()
             setBusy(true)
             try {
-              await adminSaveUser(f.email.trim(), f.name.trim(), f.partner)
+              const partnerId =
+                f.partner === NEW_PARTNER ? await adminSavePartner(null, (f.partnerName || f.name).trim()) : f.partner
+              await adminSaveUser(f.email.trim(), f.name.trim(), partnerId)
+              await reload()
               toast.success(isNew ? 'Utente aggiunto' : 'Utente aggiornato')
               onSaved()
             } catch (err) {
@@ -313,7 +321,10 @@ function UserDialog({ user, onClose, onSaved }: { user: AppUser | 'new' | null; 
         >
           <DialogHeader>
             <DialogTitle>{isNew ? 'Aggiungi utente' : 'Modifica utente'}</DialogTitle>
-            <DialogDescription>Entrerà con “Accedi con Google” usando questo indirizzo e vedrà solo i record del collaboratore scelto.</DialogDescription>
+            <DialogDescription>
+              Entrerà con “Accedi con Google” e vedrà solo i record condivisi con il suo collaboratore. Un collaboratore nuovo parte vuoto: non vede
+              nulla di Creact né di altri.
+            </DialogDescription>
           </DialogHeader>
           <Field label="Indirizzo Google (Gmail o Google Workspace)" htmlFor="u-email" required error={f.email && !emailOk ? 'Indirizzo non valido' : null}>
             <Input
@@ -329,15 +340,30 @@ function UserDialog({ user, onClose, onSaved }: { user: AppUser | 'new' | null; 
           <Field label="Nome da mostrare" htmlFor="u-name" required>
             <Input id="u-name" value={f.name} maxLength={100} onChange={(e) => setF({ ...f, name: e.target.value })} />
           </Field>
-          <Field label="Collaboratore" htmlFor="u-partner" required>
+          <Field
+            label="Collaboratore"
+            htmlFor="u-partner"
+            required
+            hint={
+              f.partner === NEW_PARTNER
+                ? 'Separato da tutti gli altri: vedrà solo ciò che condividerai con lui.'
+                : 'Vedrà tutti i record di questo collaboratore, come i suoi colleghi.'
+            }
+          >
             <NativeSelect id="u-partner" value={f.partner} onChange={(e) => setF({ ...f, partner: e.target.value })}>
+              <option value={NEW_PARTNER}>Nuovo collaboratore separato</option>
               {(data?.partners ?? []).map((p) => (
                 <option key={p.id} value={p.id}>
-                  {p.name}
+                  Collega di {p.name}
                 </option>
               ))}
             </NativeSelect>
           </Field>
+          {f.partner === NEW_PARTNER && (
+            <Field label="Nome del collaboratore (azienda o persona)" htmlFor="u-pname" hint="Se vuoto uso il nome dell’utente.">
+              <Input id="u-pname" value={f.partnerName} maxLength={100} placeholder={f.name} onChange={(e) => setF({ ...f, partnerName: e.target.value })} />
+            </Field>
+          )}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>
               Annulla
