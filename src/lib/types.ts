@@ -24,8 +24,12 @@ export interface Partner {
   is_default: boolean
 }
 
-/** null = "solo mio": visibile solo all'admin. */
-type Owned = { partner_id: string | null }
+/**
+ * partner_id: collaboratore principale (null e nessun aggiuntivo = "solo mio").
+ * extra_partner_ids: altri collaboratori con cui il record è condiviso
+ * (caricati solo per l'admin; non è una colonna della tabella).
+ */
+export type Owned = { partner_id: string | null; extra_partner_ids?: string[] }
 
 export interface Client extends Audited, Owned {
   id: string

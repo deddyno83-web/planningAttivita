@@ -47,7 +47,7 @@ export function ContractsPage() {
     if (!data) return []
     return data.contracts.filter(
       (c) =>
-        matchesPartner(f.partner, c.partner_id) &&
+        matchesPartner(f.partner, c) &&
         (!f.client || c.client_id === f.client) &&
         (!f.status || c.status === f.status) &&
         inPeriod(contractDate(c), { from: f.from || null, to: f.to || null }) &&
@@ -128,7 +128,7 @@ export function ContractsPage() {
                     </Link>
                   </TD>
                   <TD>
-                    {c.title} <PartnerBadge partnerId={c.partner_id} hideDefault />
+                    {c.title} <PartnerBadge of={c} hideDefault />
                   </TD>
                   <TD className="hidden md:table-cell">{clientsById.get(c.client_id)?.name}</TD>
                   <TD>

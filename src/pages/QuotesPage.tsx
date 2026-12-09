@@ -47,7 +47,7 @@ export function QuotesPage() {
     if (!data) return []
     return data.quotes.filter(
       (q) =>
-        matchesPartner(f.partner, q.partner_id) &&
+        matchesPartner(f.partner, q) &&
         (!f.client || q.client_id === f.client) &&
         (!f.status || q.status === f.status) &&
         inPeriod(quoteDate(q), { from: f.from || null, to: f.to || null }) &&
@@ -145,7 +145,7 @@ export function QuotesPage() {
                     </Link>
                   </TD>
                   <TD>
-                    {q.title} <PartnerBadge partnerId={q.partner_id} hideDefault />
+                    {q.title} <PartnerBadge of={q} hideDefault />
                   </TD>
                   <TD className="hidden md:table-cell">{clientsById.get(q.client_id)?.name}</TD>
                   <TD>

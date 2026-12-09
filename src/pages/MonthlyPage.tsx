@@ -108,7 +108,7 @@ export function MonthlyPage() {
       return (
         (!f.status || m.status === f.status) &&
         (!f.client || c?.client_id === f.client) &&
-        (!f.partner || (!!c && matchesPartner(f.partner, c.partner_id))) &&
+        (!f.partner || (!!c && matchesPartner(f.partner, c))) &&
         matches(f.q, m.description, c?.code, c?.title, c ? clientsById.get(c.client_id)?.name : '')
       )
     })
@@ -213,7 +213,7 @@ export function MonthlyPage() {
                 return (
                   <TR key={m.id}>
                     <TD className="font-medium">
-                      {m.description} {c && <PartnerBadge partnerId={c.partner_id} hideDefault />}
+                      {m.description} {c && <PartnerBadge of={c} hideDefault />}
                     </TD>
                     <TD className="hidden md:table-cell">
                       <div>{c ? clientsById.get(c.client_id)?.name : ''}</div>

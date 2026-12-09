@@ -737,3 +737,46 @@ do $$ begin
   if exists (select 1 from public.monthly_items where description = 'Canone Beta') then perform tests.fail('creact vede mensili di beta'); end if;
 end $$;
 reset role;
+
+-- =====================================================================
+-- Più collaboratori sullo stesso record ("tutto in comune")
+-- =====================================================================
+select tests.act_as('00000000-0000-0000-0000-00000000000a') \gset
+set role authenticated;
+do $$ begin
+  perform public.admin_set_extra_partners('contract', (select v from tests.ids where k='k_beta'), array[public.default_partner_id()]);
+  if (select count(*) from public.contract_partners) <> 1 then perform tests.fail('collaboratore aggiuntivo non salvato'); end if;
+end $$;
+reset role;
+select tests.act_as('00000000-0000-0000-0000-00000000000c') \gset
+set role authenticated;
+do $$ declare n int; begin
+  if not exists (select 1 from public.contracts where id = (select v from tests.ids where k='k_beta')) then perform tests.fail('creact non vede contratto condiviso'); end if;
+  if not exists (select 1 from public.monthly_items where description = 'Canone Beta') then perform tests.fail('creact non vede mensile condiviso'); end if;
+  if not exists (select 1 from public.notes where body = 'nota beta') then perform tests.fail('creact non vede nota condivisa'); end if;
+  if not exists (select 1 from public.clients where id = (select v from tests.ids where k='c_beta')) then perform tests.fail('creact non vede cliente del contratto condiviso'); end if;
+  if exists (select 1 from public.quotes where id = (select v from tests.ids where k='q_beta')) then perform tests.fail('creact vede preventivo non condiviso'); end if;
+  if exists (select 1 from public.contract_partners) then perform tests.fail('creact legge i collegamenti'); end if;
+  update public.contracts set title = 'Contratto Beta condiviso', partner_id = null where id = (select v from tests.ids where k='k_beta');
+  get diagnostics n = row_count;
+  if n <> 1 then perform tests.fail('creact non modifica contratto condiviso'); end if;
+  if (select partner_id from public.contracts where id = (select v from tests.ids where k='k_beta')) is distinct from '00000000-0000-0000-0000-0000000000b0'
+    then perform tests.fail('creact cambia il collaboratore principale'); end if;
+  begin
+    perform public.admin_set_extra_partners('contract', (select v from tests.ids where k='k_beta'), '{}');
+    perform tests.fail('creact cambia i collaboratori');
+  exception when insufficient_privilege then null; end;
+end $$;
+reset role;
+select tests.act_as('00000000-0000-0000-0000-00000000000a') \gset
+set role authenticated;
+do $$ begin
+  perform public.admin_set_extra_partners('contract', (select v from tests.ids where k='k_beta'), '{}');
+end $$;
+reset role;
+select tests.act_as('00000000-0000-0000-0000-00000000000c') \gset
+set role authenticated;
+do $$ begin
+  if exists (select 1 from public.contracts where id = (select v from tests.ids where k='k_beta')) then perform tests.fail('creact vede ancora contratto non più condiviso'); end if;
+end $$;
+reset role;

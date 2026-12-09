@@ -1,19 +1,19 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { ChevronDown, Plus } from 'lucide-react'
-import { insertRow, updatePrivate, updateRow } from '@/lib/api'
+import { adminSetExtraPartners, insertRow, updatePrivate, updateRow } from '@/lib/api'
 import { ConflictError, friendlyError } from '@/lib/errors'
 import { useSession } from '@/auth/AuthProvider'
 import { useData } from '@/hooks/DataProvider'
 import { todayIso, parseIso } from '@/lib/dates'
 import { CONTRACT_STATUS, MONTHLY_STATUS, QUOTE_STATUS } from '@/lib/labels'
-import type { Client, Contract, ContractStatus, MonthlyItem, MonthlyStatus, Quote, QuoteStatus } from '@/lib/types'
+import type { Client, Contract, Owned, ContractStatus, MonthlyItem, MonthlyStatus, Quote, QuoteStatus } from '@/lib/types'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from './ui/dialog'
 import { Button } from './ui/button'
 import { Input, NativeSelect, Textarea } from './ui/input'
 import { DateInput } from './DateInput'
 import { AmountInput, amountState, ConflictBanner, Field, PrivateBadge, type AmountState } from './common'
-import { amountWho, PartnerSelect, useMainPartnerName } from './Partners'
+import { amountWho, PartnerChecks, partnerIds, useMainPartnerName } from './Partners'
 
 /* ------------------------------------------------------------------ */
 /* Struttura comune                                                    */
@@ -141,18 +141,23 @@ function useBaseVersion(open: boolean, current: { version: number } | undefined,
   return { base, stale }
 }
 
-/** Collaboratore scelto nel modulo (solo admin): '' = solo mio. */
+/** Collaboratori scelti nel modulo (solo admin): nessuno = solo mio. */
 function usePartnerField() {
   const { isAdmin } = useSession()
   const { data } = useData()
   const main = useMainPartnerName()
-  const defaultId = data?.partners.find((p) => p.is_default)?.id ?? ''
-  const [partner, setPartner] = useState('')
-  const reset = (current: { partner_id: string | null } | undefined) => setPartner(current ? (current.partner_id ?? '') : defaultId)
-  const values = isAdmin ? { partner_id: partner || null } : {}
+  const defaultId = data?.partners.find((p) => p.is_default)?.id
+  const [partners, setPartners] = useState<string[]>([])
+  const reset = (current: Owned | undefined) => setPartners(current ? partnerIds(current) : defaultId ? [defaultId] : [])
+  const setFrom = (r: Owned) => setPartners(partnerIds(r))
+  const values = isAdmin ? { partner_id: partners[0] ?? null } : {}
+  /** Salva i collaboratori oltre al principale (solo admin). */
+  const saveExtras = async (kind: 'client' | 'quote' | 'contract', id: string) => {
+    if (isAdmin) await adminSetExtraPartners(kind, id, partners.slice(1))
+  }
   /** Nome per le etichette degli importi. */
-  const who = isAdmin ? amountWho(data?.partners, partner || null) : main
-  return { isAdmin, partner, setPartner, reset, values, who }
+  const who = isAdmin ? amountWho(data?.partners, partners) : main
+  return { isAdmin, partners, setPartners, reset, setFrom, values, saveExtras, who }
 }
 
 function PartnerField({ id, pf, hint }: { id: string; pf: ReturnType<typeof usePartnerField>; hint?: string }) {
@@ -161,9 +166,16 @@ function PartnerField({ id, pf, hint }: { id: string; pf: ReturnType<typeof useP
     <Field
       label="Condiviso con"
       htmlFor={id}
-      hint={hint ?? (pf.partner ? 'Il collaboratore e i suoi utenti lo vedono e lo modificano.' : 'Visibile solo a te: non compare a nessun collaboratore.')}
+      hint={
+        hint ??
+        (pf.partners.length > 1
+          ? 'Tutto in comune: ogni collaboratore spuntato e i suoi utenti vedono e modificano l’intero record.'
+          : pf.partners.length
+            ? 'Il collaboratore e i suoi utenti lo vedono e lo modificano.'
+            : 'Nessuna spunta: visibile solo a te.')
+      }
     >
-      <PartnerSelect id={id} value={pf.partner} onChange={pf.setPartner} />
+      <PartnerChecks id={id} value={pf.partners} onChange={pf.setPartners} />
     </Field>
   )
 }
@@ -226,11 +238,13 @@ export function ClientFormDialog({
         }
         if (client && base !== undefined) {
           await updateRow('clients', client.id, base, values)
+          await pf.saveExtras('client', client.id)
           toast.success('Cliente aggiornato')
           await reload()
           onSaved?.(client.id)
         } else {
           const id = await insertRow('clients', values)
+          await pf.saveExtras('client', id)
           toast.success('Cliente creato')
           await reload()
           onSaved?.(id)
@@ -264,7 +278,7 @@ export function ClientFormDialog({
       <PartnerField
         id="cl-partner"
         pf={pf}
-        hint={pf.partner ? undefined : 'Visibile solo a te. Se poi crei per questo cliente un preventivo condiviso, il collaboratore vedrà anche il nome del cliente.'}
+        hint={pf.partners.length ? undefined : 'Visibile solo a te. Se poi crei per questo cliente un preventivo condiviso, il collaboratore vedrà anche il nome del cliente.'}
       />
     </FormDialog>
   )
@@ -361,7 +375,7 @@ export function QuoteFormDialog({
     if (q) pf.reset(q)
     else {
       const c = data?.clients.find((x) => x.id === defaultClientId)
-      if (c) pf.setPartner(c.partner_id ?? '')
+      if (c) pf.setFrom(c)
       else pf.reset(undefined)
     }
     setF({
@@ -409,6 +423,7 @@ export function QuoteFormDialog({
         if (quote && base !== undefined) {
           await updateRow('quotes', quote.id, base, values)
           id = quote.id
+          await pf.saveExtras('quote', id)
           if (
             isAdmin &&
             (priv.amount_mine !== (currentPrivate?.amount_mine ?? null) ||
@@ -419,6 +434,7 @@ export function QuoteFormDialog({
           toast.success('Preventivo aggiornato')
         } else {
           id = await insertRow('quotes', values)
+          await pf.saveExtras('quote', id)
           if (isAdmin && (priv.amount_mine !== null || priv.proposed_monthly_mine !== null)) {
             await updatePrivate('quote_private', id, undefined, priv)
           }
@@ -436,7 +452,7 @@ export function QuoteFormDialog({
             onChange={(v) => {
               setF({ ...f, client_id: v })
               const c = data?.clients.find((x) => x.id === v)
-              if (!quote && c) pf.setPartner(c.partner_id ?? '')
+              if (!quote && c) pf.setFrom(c)
             }}
             allowCreate
           />
@@ -539,7 +555,7 @@ export function ContractFormDialog({
     if (c) pf.reset(c)
     else {
       const cl = data?.clients.find((x) => x.id === defaultClientId)
-      if (cl) pf.setPartner(cl.partner_id ?? '')
+      if (cl) pf.setFrom(cl)
       else pf.reset(undefined)
     }
     setF({
@@ -605,6 +621,7 @@ export function ContractFormDialog({
         if (contract && base !== undefined) {
           await updateRow('contracts', contract.id, base, values)
           id = contract.id
+          await pf.saveExtras('contract', id)
           if (
             isAdmin &&
             (priv.agreed_mine !== (currentPrivate?.agreed_mine ?? null) ||
@@ -617,6 +634,7 @@ export function ContractFormDialog({
           toast.success('Contratto aggiornato')
         } else {
           id = await insertRow('contracts', values)
+          await pf.saveExtras('contract', id)
           if (isAdmin && (priv.agreed_mine !== null || priv.final_mine !== null || priv.paid_mine)) {
             await updatePrivate('contract_private', id, undefined, priv)
           }
@@ -639,7 +657,7 @@ export function ContractFormDialog({
             onChange={(v) => {
               setF({ ...f, client_id: v })
               const cl = data?.clients.find((x) => x.id === v)
-              if (!contract && cl) pf.setPartner(cl.partner_id ?? '')
+              if (!contract && cl) pf.setFrom(cl)
             }}
             disabled={!!contract?.quote_id}
             allowCreate
@@ -707,7 +725,7 @@ export function ContractFormDialog({
               checked={paid.paid}
               onChange={(e) => setPaid({ paid: e.target.checked, on: e.target.checked ? paid.on || todayIso() : '' })}
             />
-            {pf.partner ? `Saldato a me da ${pf.who}` : 'Incassato'} <PrivateBadge />
+            {pf.partners.length ? `Saldato a me da ${pf.who}` : 'Incassato'} <PrivateBadge />
           </label>
           {paid.paid && (
             <Field label="Data del saldo" htmlFor="c-paid-on">
@@ -764,7 +782,7 @@ export function MonthlyFormDialog({
   const [amountMine, setAmountMine] = useState(amountState(null))
   const mainName = useMainPartnerName()
   const monthlyContract = data?.contracts.find((c) => c.id === f.contract_id)
-  const monthlyWho = isAdmin && monthlyContract ? amountWho(data?.partners, monthlyContract.partner_id) : mainName
+  const monthlyWho = isAdmin && monthlyContract ? amountWho(data?.partners, partnerIds(monthlyContract)) : mainName
 
   useEffect(() => {
     if (!open) return

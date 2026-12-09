@@ -27,7 +27,7 @@ export function ClientsPage() {
   const rows = useMemo(() => {
     if (!data) return []
     return data.clients
-      .filter((c) => matchesPartner(partner, c.partner_id) && matches(q, c.name, c.contact_name, c.email, c.phone))
+      .filter((c) => matchesPartner(partner, c) && matches(q, c.name, c.contact_name, c.email, c.phone))
       .map((c) => ({
         c,
         quotes: data.quotes.filter((x) => x.client_id === c.id).length,
@@ -100,7 +100,7 @@ export function ClientsPage() {
                     <Link to={`/clienti/${c.id}`} className="font-medium text-primary hover:underline">
                       {c.name}
                     </Link>{' '}
-                    <PartnerBadge partnerId={c.partner_id} hideDefault />
+                    <PartnerBadge of={c} hideDefault />
                   </TD>
                   <TD className="hidden md:table-cell">{c.contact_name ?? '—'}</TD>
                   <TD className="hidden lg:table-cell">{c.email ?? '—'}</TD>

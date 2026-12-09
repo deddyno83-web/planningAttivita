@@ -57,7 +57,7 @@ export function ClientDetailPage() {
         title={
           <span className="flex flex-wrap items-center gap-3">
             <span>{client.name}</span>
-            <PartnerBadge partnerId={client.partner_id} />
+            <PartnerBadge of={client} />
           </span>
         }
         description={`Ultima modifica: ${formatDateTime(client.updated_at)} · ${memberName(client.updated_by)}`}

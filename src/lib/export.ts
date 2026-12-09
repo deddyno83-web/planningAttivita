@@ -5,7 +5,7 @@ import { CONTRACT_STATUS, MONTHLY_STATUS, QUOTE_STATUS } from './labels'
 import { computeDashboard, type Period } from './metrics'
 import type { AmountSum } from './money'
 import { nextRenewal } from './renewals'
-import type { Dataset, Member, Role } from './types'
+import type { Dataset, Member, Owned, Role } from './types'
 
 /*
  * Esportazione Excel (.xlsx reale).
@@ -78,7 +78,10 @@ export function buildExportSheets(ds: Dataset, opts: ExportOptions): ExportSheet
   const qp = (id: string) => (isAdmin ? ds.quotePrivate.get(id) : undefined)
   const cp = (id: string) => (isAdmin ? ds.contractPrivate.get(id) : undefined)
   const mp = (id: string) => (isAdmin ? ds.monthlyPrivate.get(id) : undefined)
-  const partnerName = (id: string | null) => (id === null ? 'Solo mio' : (ds.partners.find((p) => p.id === id)?.name ?? ''))
+  const partnerName = (r: Owned) => {
+    const ids = [r.partner_id, ...(r.extra_partner_ids ?? [])].filter((x): x is string => !!x)
+    return ids.length ? ids.map((id) => ds.partners.find((p) => p.id === id)?.name ?? '').join(', ') : 'Solo mio'
+  }
 
   const out: ExportSheet[] = []
 
@@ -126,7 +129,7 @@ export function buildExportSheets(ds: Dataset, opts: ExportOptions): ExportSheet
           q.code,
           clientName(q.client_id),
           q.title,
-          partnerName(q.partner_id),
+          partnerName(q),
           QUOTE_STATUS[q.status],
           q.created_at,
           q.amount_creact,
@@ -173,7 +176,7 @@ export function buildExportSheets(ds: Dataset, opts: ExportOptions): ExportSheet
           clientName(c.client_id),
           c.quote_id ? (quoteById.get(c.quote_id)?.code ?? '') : '',
           c.title,
-          partnerName(c.partner_id),
+          partnerName(c),
           CONTRACT_STATUS[c.status],
           c.accepted_on,
           c.start_date,

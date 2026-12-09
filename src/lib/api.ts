@@ -80,6 +80,19 @@ export async function loadDataset(role: Role): Promise<Dataset> {
       supabase.from('monthly_private').select('*'),
       supabase.from('monthly_payments').select('*').order('due_date'),
     ])
+    const [xc, xq, xk] = await Promise.all([
+      supabase.from('client_partners').select('client_id, partner_id'),
+      supabase.from('quote_partners').select('quote_id, partner_id'),
+      supabase.from('contract_partners').select('contract_id, partner_id'),
+    ])
+    const attach = (rows: Array<{ id: string; extra_partner_ids?: string[] }>, links: Array<Record<string, string>>, key: string) => {
+      const m = new Map<string, string[]>()
+      for (const l of links) m.set(l[key], [...(m.get(l[key]) ?? []), l.partner_id])
+      for (const r of rows) r.extra_partner_ids = m.get(r.id) ?? []
+    }
+    attach(ds.clients, must(xc) as Array<Record<string, string>>, 'client_id')
+    attach(ds.quotes, must(xq) as Array<Record<string, string>>, 'quote_id')
+    attach(ds.contracts, must(xk) as Array<Record<string, string>>, 'contract_id')
     for (const r of must(qp) as QuotePrivate[]) ds.quotePrivate.set(r.quote_id, normalize(r))
     for (const r of must(cp) as ContractPrivate[]) ds.contractPrivate.set(r.contract_id, normalize(r))
     for (const r of must(mp) as MonthlyPrivate[]) ds.monthlyPrivate.set(r.item_id, normalize(r))
@@ -411,5 +424,10 @@ export async function adminSavePartner(id: string | null, name: string): Promise
 
 export async function adminDeletePartner(id: string): Promise<void> {
   const { error } = await supabase.rpc('admin_delete_partner', { p_id: id })
+  if (error) throw error
+}
+
+export async function adminSetExtraPartners(kind: 'client' | 'quote' | 'contract', id: string, partnerIds: string[]): Promise<void> {
+  const { error } = await supabase.rpc('admin_set_extra_partners', { p_kind: kind, p_id: id, p_partner_ids: partnerIds })
   if (error) throw error
 }

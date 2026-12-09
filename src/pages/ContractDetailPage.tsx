@@ -9,7 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { ConfirmDialog } from '@/components/ui/alert-dialog'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table'
-import { PartnerBadge, whoFor } from '@/components/Partners'
+import { PartnerBadge, partnerIds, whoFor } from '@/components/Partners'
 import { ContractStatusBadge, ErrorState, LoadingState, Money, MonthlyStatusBadge, PageHeader, PrivateBadge } from '@/components/common'
 import { ContractFormDialog, MonthlyFormDialog } from '@/components/forms'
 import { ActivityPanel, AttachmentsPanel, NotesPanel } from '@/components/RecordPanels'
@@ -38,7 +38,7 @@ export function ContractDetailPage() {
   if (loading && !data) return <LoadingState />
   const contract = data?.contracts.find((c) => c.id === id)
   if (!data || !contract) return <NotFoundPage />
-  const who = whoFor(data.partners, isAdmin, contract.partner_id)
+  const who = whoFor(data.partners, isAdmin, contract)
 
   const client = data.clients.find((c) => c.id === contract.client_id)
   const quote = contract.quote_id ? data.quotes.find((q) => q.id === contract.quote_id) : undefined
@@ -57,7 +57,7 @@ export function ContractDetailPage() {
           <span className="flex flex-wrap items-center gap-3">
             <span>{contract.title}</span>
             <ContractStatusBadge status={contract.status} />
-            <PartnerBadge partnerId={contract.partner_id} />
+            <PartnerBadge of={contract} />
           </span>
         }
         description={
@@ -269,7 +269,7 @@ export function ContractDetailPage() {
                   <Detail label="Finale">
                     <Money value={priv?.final_mine ?? null} className="text-lg font-semibold" />
                   </Detail>
-                  <Detail label={contract.partner_id ? `Saldato a me da ${who}` : 'Incassato'}>
+                  <Detail label={partnerIds(contract).length ? `Saldato a me da ${who}` : 'Incassato'}>
                     {priv?.paid_mine ? (
                       <Badge tone="success">Sì · {formatDate(priv.paid_mine_on)}</Badge>
                     ) : (

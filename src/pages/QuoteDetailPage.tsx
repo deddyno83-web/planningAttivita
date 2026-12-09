@@ -46,7 +46,7 @@ export function QuoteDetailPage() {
   if (!data || !quote) return <NotFoundPage />
 
   const client = data.clients.find((c) => c.id === quote.client_id)
-  const who = whoFor(data.partners, isAdmin, quote.partner_id)
+  const who = whoFor(data.partners, isAdmin, quote)
   const contract = data.contracts.find((c) => c.quote_id === quote.id)
   const priv = data.quotePrivate.get(quote.id)
   const canConvert = quote.status === 'accettato' && !contract
@@ -73,7 +73,7 @@ export function QuoteDetailPage() {
           <span className="flex flex-wrap items-center gap-3">
             <span>{quote.title}</span>
             <QuoteStatusBadge status={quote.status} />
-            <PartnerBadge partnerId={quote.partner_id} />
+            <PartnerBadge of={quote} />
           </span>
         }
         description={
