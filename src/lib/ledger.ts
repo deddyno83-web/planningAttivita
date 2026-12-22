@@ -255,3 +255,51 @@ export function sheetIdFromUrl(input: string): string | null {
   if (m) return m[1]
   return /^[a-zA-Z0-9_-]{20,}$/.test(s) ? s : null
 }
+
+/* ------------------------------------------------------------------ */
+/* Promemoria "saldata / da saldare" sulle fatture                     */
+/* ------------------------------------------------------------------ */
+
+export const INVOICE_PAID_PREFIX = 'ledger_paid_'
+
+/** Impronta di un testo in sole lettere minuscole (cyrb53). */
+function letterHash(s: string): string {
+  let h1 = 0xdeadbeef
+  let h2 = 0x41c6ce57
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i)
+    h1 = Math.imul(h1 ^ c, 2654435761)
+    h2 = Math.imul(h2 ^ c, 1597334677)
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909)
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909)
+  let n = 4294967296 * (2097151 & h2) + (h1 >>> 0)
+  let out = ''
+  do {
+    out += String.fromCharCode(97 + (n % 26))
+    n = Math.floor(n / 26)
+  } while (n > 0)
+  return out
+}
+
+/**
+ * Chiave del promemoria per ogni fattura (riga del foglio → chiave). È ricavata dal
+ * contenuto (data, importo, descrizione) e non dal numero di riga, così resta giusta
+ * se nel foglio si inseriscono, tolgono o riordinano righe. Se il contenuto cambia,
+ * la fattura torna "da saldare". Fatture identiche sono distinte dall'ordine.
+ * I riporti "ANNO …" non sono fatture e non hanno promemoria.
+ * Il promemoria non entra in nessun totale.
+ */
+export function invoiceKeys(g: LedgerGroup, tab: string): Map<number, string> {
+  const out = new Map<number, string>()
+  if (g.type !== 'fatture') return out
+  const seen = new Map<string, number>()
+  for (const e of g.entries) {
+    if (e.carryover) continue
+    const content = JSON.stringify([tab, norm(e.date), cents(e.amount), norm(e.label)])
+    const n = (seen.get(content) ?? 0) + 1
+    seen.set(content, n)
+    out.set(e.row, INVOICE_PAID_PREFIX + letterHash(`${content}#${n}`))
+  }
+  return out
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { columnLetter, extendRanges, parseCellAmount, parseLedger, planLedgerWrite, sheetIdFromUrl, type Cell } from './ledger'
+import { columnLetter, extendRanges, invoiceKeys, parseCellAmount, parseLedger, planLedgerWrite, sheetIdFromUrl, type Cell } from './ledger'
 
 // Dati fittizi con la stessa struttura del foglio: blocchi affiancati separati da colonne vuote.
 const header: Cell[] = ['DATA', 'COSTO', 'Descrizione', '', 'Macchina', 'COSTO', '', 'Voce A Mese', 'COSTO', '', 'Voce B', 'COSTO', '', 'SALDATO', 'Data', 'Descrizione']
@@ -61,6 +61,31 @@ describe('conti con Creact', () => {
   it('blocco obbligatorio mancante segnalato', () => {
     const noSaldato = grid.map((r) => r.map((c) => (c === 'SALDATO' ? 'ALTRO' : c)))
     expect(parseLedger(noSaldato).missing).toEqual(['SALDATO'])
+  })
+})
+
+describe('promemoria fattura saldata', () => {
+  const inv = (g: Cell[][]) => parseLedger(g).groups.find((x) => x.type === 'fatture')!
+  const keys = invoiceKeys(inv(grid), '2026')
+
+  it('solo sulle fatture, non sui riporti ANNO né sugli altri blocchi', () => {
+    expect([...keys.keys()]).toEqual([3, 4, 5, 6])
+    for (const g of parseLedger(grid).groups) if (g.type !== 'fatture') expect(invoiceKeys(g, '2026').size).toBe(0)
+  })
+
+  it('chiavi valide per il database e tutte diverse', () => {
+    for (const k of keys.values()) expect(k).toMatch(/^[a-z_]{1,40}$/)
+    expect(new Set(keys.values()).size).toBe(keys.size)
+  })
+
+  it('segue la fattura se si inseriscono righe sopra', () => {
+    const moved = invoiceKeys(inv([...grid.slice(0, 2), ['', 7, 'nuova fattura'], ...grid.slice(2)]), '2026')
+    for (const [row, k] of keys) expect(moved.get(row + 1)).toBe(k)
+  })
+
+  it('fatture identiche hanno promemoria distinti; importo cambiato = nuova chiave', () => {
+    const twin = invoiceKeys(inv([header, ['', 50, 'x'], ['', 50, 'x'], ['', 51, 'x']]), '2026')
+    expect(new Set(twin.values()).size).toBe(3)
   })
 })
 
