@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate } from 'react-router'
 import { toast } from 'sonner'
-import { ExternalLink, Link2, Minus, Plus, PlusCircle, RefreshCw } from 'lucide-react'
+import { CheckCircle2, Circle, ExternalLink, Link2, Minus, Plus, PlusCircle, RefreshCw } from 'lucide-react'
 import { useSession } from '@/auth/AuthProvider'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -12,10 +12,10 @@ import { AmountInput, Explain, Field, LoadingState, Money, PageHeader, PrivateBa
 import { DateInput } from '@/components/DateInput'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { getAdminSetting, setAdminSetting } from '@/lib/api'
+import { fetchPaidInvoices, getAdminSetting, setAdminSetting, setInvoicePaid } from '@/lib/api'
 import { friendlyError } from '@/lib/errors'
 import { appendLedgerEntry, getSheetsToken, GoogleAccessError, hadGoogleToken, hasGoogleToken, readSheetTab, type NewLedgerEntry } from '@/lib/google'
-import { parseLedger, sheetIdFromUrl, type Ledger, type LedgerGroup } from '@/lib/ledger'
+import { invoiceKeys, parseLedger, sheetIdFromUrl, type Ledger, type LedgerGroup } from '@/lib/ledger'
 import { cn } from '@/lib/utils'
 
 const SETTING_KEY = 'ledger_sheet'
@@ -82,45 +82,95 @@ function GroupCard({ g, onShow }: { g: LedgerGroup; onShow: () => void }) {
   )
 }
 
+interface InvoiceFlags {
+  /** Chiavi delle fatture saldate; null = promemoria non ancora letti (o non leggibili). */
+  paid: Set<string> | null
+  busy: Set<string>
+  onToggle: (key: string, paid: boolean) => void
+}
+
 /** Dettaglio a tutta larghezza: niente scroll interno, testo che va a capo. */
-function GroupDetail({ g }: { g: LedgerGroup }) {
+function GroupDetail({ g, flags }: { g: LedgerGroup; flags: InvoiceFlags }) {
   if (g.entries.length === 0) return <p className="py-6 text-sm text-muted-foreground">Nessuna riga.</p>
+  const { paid } = flags
+  const keys = invoiceKeys(g, TAB)
+  const showFlags = paid !== null && keys.size > 0
+  const open = showFlags ? [...keys.values()].filter((k) => !paid.has(k)).length : 0
   return (
-    <div className="rounded-lg border">
-      <Table stack={false}>
-        <THead>
-          <TR>
-            <TH className="w-14">Riga</TH>
-            {g.hasDates ? <TH className="hidden w-28 sm:table-cell">Data</TH> : null}
-            <TH>Descrizione</TH>
-            <TH className="w-32 text-right">Importo</TH>
-          </TR>
-        </THead>
-        <TBody>
-          {g.entries.map((e) => (
-            <TR key={e.row} className={cn(e.carryover && 'bg-muted/50 font-medium')}>
-              <TD className="tabular text-muted-foreground">{e.row}</TD>
-              {g.hasDates ? <TD className="hidden whitespace-nowrap sm:table-cell">{e.date ?? ''}</TD> : null}
-              <TD className="whitespace-normal break-words">
-                {e.label || <span className="text-muted-foreground">—</span>}
-                {g.hasDates && e.date ? <span className="block text-xs text-muted-foreground sm:hidden">{e.date}</span> : null}
-              </TD>
+    <>
+      {g.type === 'fatture' && keys.size > 0 && (
+        <p className="mb-3 text-sm text-muted-foreground">
+          {showFlags ? (
+            <>
+              <span className={cn('font-medium', open > 0 ? 'text-rose-700' : 'text-emerald-700')}>
+                {open === 0 ? 'Tutte le fatture sono saldate' : open === 1 ? '1 fattura da saldare' : `${open} fatture da saldare`}
+              </span>
+              {' · '}Tocca lo stato per cambiarlo. È solo un promemoria: non modifica i conti né il foglio.
+            </>
+          ) : (
+            'Stato “saldata” delle fatture non disponibile al momento.'
+          )}
+        </p>
+      )}
+      <div className="rounded-lg border">
+        <Table stack={false}>
+          <THead>
+            <TR>
+              <TH className="w-14">Riga</TH>
+              {g.hasDates ? <TH className="hidden w-28 sm:table-cell">Data</TH> : null}
+              <TH>Descrizione</TH>
+              <TH className="w-32 text-right">Importo</TH>
+            </TR>
+          </THead>
+          <TBody>
+            {g.entries.map((e) => {
+              const key = showFlags ? keys.get(e.row) : undefined
+              const isPaid = key !== undefined && paid!.has(key)
+              return (
+                <TR
+                  key={e.row}
+                  className={cn(e.carryover && 'bg-muted/50 font-medium', key && !isPaid && 'bg-rose-50 text-rose-800 shadow-[inset_4px_0_0_var(--color-rose-500)] hover:bg-rose-100/70')}
+                >
+                  <TD className="tabular text-muted-foreground">{e.row}</TD>
+                  {g.hasDates ? <TD className="hidden whitespace-nowrap sm:table-cell">{e.date ?? ''}</TD> : null}
+                  <TD className="whitespace-normal break-words">
+                    {e.label || <span className="text-muted-foreground">—</span>}
+                    {g.hasDates && e.date ? <span className="block text-xs text-muted-foreground sm:hidden">{e.date}</span> : null}
+                    {key && (
+                      <button
+                        type="button"
+                        aria-pressed={isPaid}
+                        aria-label={`Saldata: ${e.label || `riga ${e.row}`}`}
+                        title={isPaid ? 'Segna come da saldare' : 'Segna come saldata'}
+                        disabled={flags.busy.has(key)}
+                        onClick={() => flags.onToggle(key, !isPaid)}
+                        className="mt-1 flex min-h-8 w-fit items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+                      >
+                        <Badge tone={isPaid ? 'success' : 'danger'} className="gap-1 px-2.5 py-1">
+                          {isPaid ? <CheckCircle2 className="size-3.5" aria-hidden="true" /> : <Circle className="size-3.5" aria-hidden="true" />}
+                          {isPaid ? 'Saldata' : 'Da saldare'}
+                        </Badge>
+                      </button>
+                    )}
+                  </TD>
+                  <TD className="text-right tabular whitespace-nowrap">
+                    <Money value={e.amount} />
+                  </TD>
+                </TR>
+              )
+            })}
+            <TR className="border-t-2 font-semibold">
+              <TD />
+              {g.hasDates ? <TD className="hidden sm:table-cell" /> : null}
+              <TD>Totale {g.label}</TD>
               <TD className="text-right tabular whitespace-nowrap">
-                <Money value={e.amount} />
+                <Money value={g.total} />
               </TD>
             </TR>
-          ))}
-          <TR className="border-t-2 font-semibold">
-            <TD />
-            {g.hasDates ? <TD className="hidden sm:table-cell" /> : null}
-            <TD>Totale {g.label}</TD>
-            <TD className="text-right tabular whitespace-nowrap">
-              <Money value={g.total} />
-            </TD>
-          </TR>
-        </TBody>
-      </Table>
-    </div>
+          </TBody>
+        </Table>
+      </div>
+    </>
   )
 }
 
@@ -227,6 +277,10 @@ export function LedgerPage() {
   const [state, setState] = useState<State>({ status: 'idle' })
   const [detailKey, setDetailKey] = useState<string>('fatture')
   const [adding, setAdding] = useState(false)
+  const [paid, setPaid] = useState<Set<string> | null>(null)
+  const [paidBusy, setPaidBusy] = useState<Set<string>>(new Set())
+  /** Cresce a ogni modifica: una lettura partita prima non deve sovrascriverla. */
+  const paidVersion = useRef(0)
   const detailRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -243,9 +297,44 @@ export function LedgerPage() {
 
   const sheetId = useMemo(() => (sheetUrl ? sheetIdFromUrl(sheetUrl) : null), [sheetUrl])
 
+  // I promemoria sono separati dal foglio: se non si leggono, i conti restano visibili.
+  const loadPaid = useCallback(async () => {
+    const version = paidVersion.current
+    try {
+      const next = await fetchPaidInvoices()
+      if (version === paidVersion.current) setPaid(next)
+    } catch {
+      /* resta l'ultimo stato letto; se non c'è, la pagina lo segnala */
+    }
+  }, [])
+
+  const togglePaid = async (key: string, value: boolean) => {
+    paidVersion.current++
+    setPaidBusy((s) => new Set(s).add(key))
+    try {
+      await setInvoicePaid(key, value)
+      setPaid((s) => {
+        const next = new Set(s)
+        if (value) next.add(key)
+        else next.delete(key)
+        return next
+      })
+    } catch (e) {
+      toast.error(friendlyError(e))
+    } finally {
+      paidVersion.current++
+      setPaidBusy((s) => {
+        const next = new Set(s)
+        next.delete(key)
+        return next
+      })
+    }
+  }
+
   const load = useCallback(
     async (interactive: boolean) => {
       if (!sheetId) return
+      void loadPaid()
       if (!interactive && !hasGoogleToken()) {
         setState({ status: 'error', message: 'Collega il tuo account Google per leggere il foglio.', needsLogin: true })
         return
@@ -259,7 +348,7 @@ export function LedgerPage() {
         setState({ status: 'error', message: errorMessage(e), needsLogin: e instanceof GoogleAccessError && !hasGoogleToken() })
       }
     },
-    [sheetId],
+    [sheetId, loadPaid],
   )
 
   // Prima lettura senza aprire finestre (se il token è già in memoria), poi ogni minuto
@@ -436,7 +525,7 @@ export function LedgerPage() {
                     </TabsList>
                     {ledger.groups.map((g) => (
                       <TabsContent key={g.key} value={g.key}>
-                        <GroupDetail g={g} />
+                        <GroupDetail g={g} flags={{ paid, busy: paidBusy, onToggle: (k, v) => void togglePaid(k, v) }} />
                       </TabsContent>
                     ))}
                   </Tabs>

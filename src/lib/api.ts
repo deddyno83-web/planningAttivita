@@ -1,3 +1,4 @@
+import { INVOICE_PAID_PREFIX } from './ledger'
 import { supabase } from './supabase'
 import { ConflictError } from './errors'
 import { toNumberOrNull } from './money'
@@ -394,6 +395,19 @@ export async function getAdminSetting(key: string): Promise<string | null> {
 
 export async function setAdminSetting(key: string, value: string): Promise<void> {
   const { error } = await supabase.from('admin_settings').upsert({ key, value, updated_at: new Date().toISOString() })
+  if (error) throw error
+}
+
+/** Promemoria "fattura saldata" di Conti con Creact: una riga per fattura saldata. */
+export async function fetchPaidInvoices(): Promise<Set<string>> {
+  const { data, error } = await supabase.from('admin_settings').select('key').like('key', `${INVOICE_PAID_PREFIX}%`)
+  if (error) throw error
+  return new Set((data as { key: string }[]).map((r) => r.key))
+}
+
+export async function setInvoicePaid(key: string, paid: boolean): Promise<void> {
+  if (paid) return setAdminSetting(key, 'saldata')
+  const { error } = await supabase.from('admin_settings').delete().eq('key', key)
   if (error) throw error
 }
 

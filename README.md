@@ -320,6 +320,10 @@ dell'anno precedente e sono incluse. Nessun nome o dato del foglio è nel codice
 - **Aggiungi riga** scrive nella prima riga libera della voce sopra la riga TOTALE; se la voce è piena
   inserisce una riga sopra TOTALE e allarga le somme `X2:X<riga prima>` della riga TOTALE.
   Dopo ogni lettura il totale calcolato è confrontato con la riga DIFFERENZA del foglio.
+- **Saldata / Da saldare**: ogni riga delle Fatture (esclusi i riporti "ANNO …") ha un promemoria; finché non è saldata
+  la riga è rossa. Non entra in nessun totale e non viene scritto nel foglio: è una riga `ledger_paid_<impronta>` in
+  `admin_settings` (solo admin), senza importi né descrizioni. Se data, importo o descrizione cambiano nel foglio, la
+  fattura torna "da saldare".
 - Il link del foglio è salvato nella tabella `admin_settings`, leggibile solo dall'admin (RLS).
 - Il file deve essere un **Foglio Google** (non un .xlsx caricato su Drive): in caso, *File › Salva come Fogli Google*.
 - Configurazione: API Google Sheets abilitata nel progetto Google Cloud, ambito `spreadsheets` in *Accesso ai dati*,
